@@ -357,8 +357,13 @@ body.zieht .z,body.zieht .o{cursor:grabbing}
 .suchhinweis{padding:.35rem .9rem;border-bottom:1px solid var(--rand);line-height:1.4}
 /* Search hits: a quiet marker that reads on light and dark, no change of metrics. */
 .z mark{background:rgba(224,164,88,.30);color:inherit;border-radius:2px;padding:0;margin:0}
+/* 5.33.4 — the folder chip sits at the end of the third line, not in the right
+   column: that column is as wide as its widest item and a chip there cut the
+   subject short with room to spare. */
 .z .aus{grid-column:3/5;grid-row:3;font-size:.79rem;color:var(--leiser);
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.45}
+  overflow:hidden;display:flex;align-items:center;gap:.5rem;line-height:1.45}
+.z .aus .ausext{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.z .aus .ort{flex:0 0 auto}
 .z.neu .von,.z.neu .bet{font-weight:700}
 .z.neu .bet{color:var(--stark)}
 .z.neu .wann{color:var(--akzent)}
@@ -1845,6 +1850,7 @@ function listeMalen(){
               : S.einst.absender_zeigen === "beides"
                 ? (m.von || "") + " · " + (m.adresse || "") : (m.von || m.adresse);
     const dritte = zweitzeile(m);
+    const dritteZeile = !eng && (((S.einst.vorschautext && dritte) || (m.fund && m.fund.length && !m.weg)));
     /* In the „New" view the one thing every row has to answer is WHERE it is
        now — that is the whole point of gathering it. */
     const ort = (vieleOrdner() && m.ordner_kurz)
@@ -1873,12 +1879,12 @@ function listeMalen(){
             >${esc(initialen(m.von, m.adresse))}</span>
       <span class="von" title="${esc(m.adresse)}">${esc(wer)}</span>
       <span class="wann">${esc(wann(m.zeit))}</span>
-      <span class="bet">${(m.betreff_fund && m.betreff_fund.length)
+      <span class="bet" data-layout-ok="single-line subject beside the marks column; cut by a few pixels at most, the full subject opens on click">${(m.betreff_fund && m.betreff_fund.length)
         ? fundHtml(m.betreff_fund) : esc(m.betreff || txt("k.ohne_betreff"))}</span>
-      <span class="zeichen">${ort}${zeichen}</span>
-      ${(!eng && ((S.einst.vorschautext && dritte) || (m.fund && m.fund.length && !m.weg)))
-        ? `<span class="aus">${
-        (m.fund && m.fund.length && !m.weg) ? fundHtml(m.fund) : esc(dritte)}</span>` : ""}
+      <span class="zeichen">${dritteZeile ? "" : ort}${zeichen}</span>
+      ${dritteZeile
+        ? `<span class="aus"><span class="ausext" data-layout-ok="one-line excerpt of the letter, cut by design; the full text opens with a click">${
+        (m.fund && m.fund.length && !m.weg) ? fundHtml(m.fund) : esc(dritte)}</span>${ort}</span>` : ""}
     </div>`;
   }).join("");
   spanneMalen();

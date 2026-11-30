@@ -46,7 +46,7 @@ WELTEN["de"] = dict(
         "werbung": ["-20 % auf alles bis Sonntag", "Nur heute: Aktionswoche"],
         "mensch": ["Elternabend am 8. Oktober", "Kurze Rueckfrage zum Angebot",
                    "Termin naechste Woche?"],
-        "unklar": ["Ihre Anfrage 2026-{n}", "Wichtige Information", "Statusmeldung {n}"],
+        "unklar": ["Ihre Anfrage 2026-{n}", "Wichtige Information {n}", "Statusmeldung {n}"],
         "sicherheit": ["Ungewoehnliche Anmeldung bemerkt", "Bitte bestaetigen Sie Ihr Konto"],
     },
     monate=["Januar", "Februar", "Maerz", "April", "Mai", "Juni", "Juli",

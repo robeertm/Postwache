@@ -7,6 +7,33 @@ This file starts with the first public release. The project was developed
 privately before that; the summary under *0.1.0 – 2.6.2* lists what arrived
 along the way rather than every single step.
 
+## [5.33.4] - 2026-11-30
+
+### Fixed
+- Mail list (phone and wide): the folder chip now sits at the end of the third line (excerpt) instead of the right column, where it cut sender and subject short although there was room.
+- Watchman history: entries written by the mail client showed a raw event name; they now have translated titles in all five languages.
+- Phone, mover page: "from"/"to" fields are stacked and aligned; checkbox rows have a 44 px tap area.
+- Phone, watchman ranking: sender names get more width.
+- Demo mailbox: no duplicate subject in the fixture.
+
+## [5.33.3] - 2026-11-30
+
+### Fixed
+- Migration and redirection: a message without a Message-Id was created again at the target on every further pass (once a minute in the
+  redirection, for as long as it sat at the source). Such a message cannot be found again at the target, so it is never confirmed and never
+  removed at the source. It is now copied once and remembered; it stays at the source as before.
+
+## [5.33.2] - 2026-11-29
+
+### Fixed
+- Phone width, compose view: the header bar now keeps the normal side margin, so the Send button no longer sits at the screen edge.
+
+## [5.33.1] - 2026-11-25
+
+### Fixed
+- Phone width: the switches in the settings (client and watchman page) and the font-size slider now have a 44 px
+  touch area; the look is unchanged.
+
 ## [5.33.0] - 2026-11-22
 
 ### Added

@@ -146,6 +146,37 @@ def journal_lesen() -> list:
     return raus
 
 
+# ── Mails without a Message-Id: copied ONCE, then remembered ──────────────────
+# 🔴 A mail without a Message-Id cannot be found again at B, so it is never
+#    confirmed and never deleted at A — it STAYS at A. Without a memory the next
+#    pass sees it again at A, finds nothing at B, and creates it ANEW: measured
+#    with the flow bench, one copy per minute in the redirection and one more
+#    copy at every repeated transfer. The key is the folder's number space + UID
+#    at A (what identifies the mail there), per pair of mailboxes.
+OHNE_ID_MERKER = "umzug_ohne_id.json"
+OHNE_ID_MAX = 5000
+
+
+def ohne_id_schluessel(von_id: str, nach_id: str, ordner: str, uidvalidity, uid) -> str:
+    return "%s>%s|%s|%s|%s" % (von_id, nach_id, ordner, int(uidvalidity or 0), int(uid))
+
+
+def ohne_id_gemerkt() -> set:
+    v = pw.load(OHNE_ID_MERKER, {}) or {}
+    liste = v.get("kopiert") if isinstance(v, dict) else None
+    return set(str(x) for x in liste) if isinstance(liste, list) else set()
+
+
+def ohne_id_merken(schluessel: str) -> None:
+    """Remember one copied mail; the list stays bounded (oldest go first)."""
+    alt = pw.load(OHNE_ID_MERKER, {}) or {}
+    liste = [str(x) for x in (alt.get("kopiert") or [])] if isinstance(alt, dict) else []
+    if schluessel in liste:
+        return
+    liste.append(schluessel)
+    pw.save(OHNE_ID_MERKER, {"kopiert": liste[-OHNE_ID_MAX:]}, 0o600)
+
+
 # ── The two providers ──────────────────────────────────────
 def paar(von_id: str, nach_id: str):
     """The two accounts — or an error message that names the reason.
@@ -660,6 +691,7 @@ def uebertragen(freigabe: str, grenze: int = 0, trocken: bool = False) -> int:
 
     getan = schon = fehl = gross = 0
     unbestaetigt = []
+    gemerkt_ohne_id = ohne_id_gemerkt()
     with U.verbindung(a, schreiben=False) as pfa:
         with U.verbindung(b, schreiben=True) as pfb:
             praefix = praefix_b(pfb)
@@ -704,6 +736,13 @@ def uebertragen(freigabe: str, grenze: int = 0, trocken: bool = False) -> int:
                 for satz in liste:
                     mid = mid_normal(satz.get("mid") or "")
                     ziel_voll = bei_b_name(satz["ziel"], pfb.trenner, praefix)
+                    merk = ohne_id_schluessel(a["id"], b["id"], quelle,
+                                              satz.get("uidvalidity") or 0, satz["uid"])
+                    if not mid and merk in gemerkt_ohne_id:
+                        # copied by an earlier run; cannot be found at B, so it
+                        # is remembered here instead of created a second time
+                        schon += 1
+                        continue
                     if mid and mid in bestand:
                         schon += 1
                         journal.append({"zeit": time.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -738,6 +777,9 @@ def uebertragen(freigabe: str, grenze: int = 0, trocken: bool = False) -> int:
                         continue
                     if mid:
                         bestand[mid] = ziel_voll
+                    else:
+                        ohne_id_merken(merk)
+                        gemerkt_ohne_id.add(merk)
                     angelegt.append((mid, ziel_voll, satz))
                     stand_schreiben(fortschritt=getan + len(angelegt) + schon,
                                     uebertragen=getan + len(angelegt), schon_dort=schon,
@@ -1076,6 +1118,7 @@ def umleitung_lauf(melden=None) -> dict:
             saetze, _uidval = U.kopf_saetze(pfa, "INBOX")
             if not saetze:
                 return {"neu": 0}
+            gemerkt_ohne_id = ohne_id_gemerkt()
             saetze = saetze[:e["deckel"]]
             geholt = len(saetze)
             if melden:
@@ -1119,6 +1162,12 @@ def umleitung_lauf(melden=None) -> dict:
                             liegen += 1
                             continue
                     mid = mid_normal(m.get("mid") or "")
+                    merk = ohne_id_schluessel(a["id"], b["id"], "INBOX", _uidval, m["uid"])
+                    if not mid and merk in gemerkt_ohne_id:
+                        # copied in an earlier pass, stays at A (not findable at
+                        # B): not created again every minute
+                        liegen += 1
+                        continue
                     if voll not in ziele_gesehen:
                         sig = U.ordner_signatur(pfb, voll)
                         ziele_gesehen[voll] = {"uidnext": sig[2] if sig else 1,
@@ -1141,6 +1190,9 @@ def umleitung_lauf(melden=None) -> dict:
                     if typ != "OK":
                         liegen += 1
                         continue
+                    if not mid:
+                        ohne_id_merken(merk)
+                        gemerkt_ohne_id.add(merk)
                     angelegt.append((m["uid"], mid, voll))
                 # ── CHECK, and only then delete ──────────────────────
                 gefunden = {}

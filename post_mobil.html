@@ -179,7 +179,7 @@ body[data-blick="ziel"] #b_ziel,
 body[data-blick="ordnertat"] #b_ordnertat,
 body[data-blick="schreiben"] #b_schreiben{display:flex}
 .kopf{flex:0 0 auto;height:var(--kopf);display:flex;align-items:center;gap:.4rem;
-  padding:0 .35rem;border-bottom:1px solid var(--rand);
+  padding:0 .8rem 0 .35rem;border-bottom:1px solid var(--rand);
   background:var(--schleier);backdrop-filter:blur(12px)}
 .kopf h1{flex:1 1 auto;font-size:1.05rem;min-width:0;overflow:hidden;
   text-overflow:ellipsis;white-space:nowrap}
@@ -257,9 +257,15 @@ body.wahlmodus .fuss{display:none}
 /* Search hits: a quiet marker that reads on light and dark, no change of metrics. */
 .z mark{background:rgba(224,164,88,.30);color:inherit;border-radius:2px;padding:0;margin:0}
 .suchhinweis{padding:.45rem .95rem;line-height:1.4}
-.z .aus{grid-column:2;grid-row:3;font-size:.76rem;color:var(--leiser);min-width:0;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.z .rand{grid-column:3;grid-row:1/4;display:flex;flex-direction:column;
+/* 5.33.4 — the folder chip sits at the end of the THIRD line (excerpt), not in the
+   right column: the right column is as wide as its widest item, and a chip there
+   cut the subject to 160 px with room to spare. The right column now carries only
+   the date and the marks (rows 1-2). */
+.z .aus{grid-column:2/4;grid-row:3;font-size:.76rem;color:var(--leiser);min-width:0;
+  overflow:hidden;display:flex;align-items:center;gap:.5rem}
+.z .aus .ausext{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.z .aus .ort{flex:0 0 auto}
+.z .rand{grid-column:3;grid-row:1/3;display:flex;flex-direction:column;
   align-items:flex-end;gap:.3rem}
 .z .wann{font-size:.72rem;color:var(--leise);white-space:nowrap}
 .z .zeichen{display:flex;gap:.25rem;font-size:.76rem;align-items:center;color:var(--leise)}
@@ -333,7 +339,7 @@ body.wahlmodus .fuss{display:none}
 .o .ic{font-size:1.1rem;flex:0 0 1.4rem;text-align:center}
 .o .nm{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;
   white-space:nowrap;font-size:.95rem}
-.ort{display:inline-block;max-width:8rem;vertical-align:middle;line-height:1.3;
+.ort{display:inline-block;max-width:10rem;vertical-align:middle;line-height:1.3;
   padding:.04rem .38rem;border-radius:99px;font-size:.68rem;
   border:1px solid var(--rand);background:var(--karte2);color:var(--leise);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}
@@ -443,6 +449,12 @@ body.wahlmodus .fuss{display:none}
   border-color:var(--akzent-fuell)}
 .knebel[aria-checked="true"]::after{transform:translateX(1.22rem);
   background:var(--akzent-tief)}
+/* 5.33.1 — same look, 44 px box: the hit area is a transparent border, the
+   thin outline is drawn inside it. The slider gets a tall touch row. */
+.knebel{width:calc(3.1rem + 14px);height:calc(1.85rem + 14px);border:7px solid transparent;
+  background-clip:padding-box;box-shadow:inset 0 0 0 1px var(--rand)}
+.knebel[aria-checked="true"]{border-color:transparent;box-shadow:none}
+input[type=range]{min-height:2.75rem}
 label{display:block;font-size:.78rem;color:var(--leise);margin:0 0 .25rem}
 .feld{margin-bottom:.6rem}
 .empf{display:flex;align-items:center;gap:.5rem;border-bottom:1px solid var(--rand);
@@ -1515,13 +1527,13 @@ function zeileHtml(m, i){
         >${esc(initialen(m.von, m.adresse))}</span>
       <span class="von">${esc(m.von || m.adresse)}</span>
       <span class="rand"><span class="wann">${esc(wann(m.zeit))}</span>
-        <span class="zeichen">${(S.neu || trefferUeberall()) && m.ordner_kurz
-          ? `<span class="ort">${m.einsortiert ? "→ " : ""}📁 ${esc(ordnerKurz(m))}</span>`
-          : ""}${zeichen}</span></span>
-      <span class="bet">${(m.betreff_fund && m.betreff_fund.length)
+        <span class="zeichen">${zeichen}</span></span>
+      <span class="bet" data-layout-ok="single-line subject beside the marks column; cut by a few pixels at most, the full subject opens on tap">${(m.betreff_fund && m.betreff_fund.length)
         ? fundHtml(m.betreff_fund) : esc(m.betreff || txt("k.ohne_betreff"))}</span>
-      <span class="aus">${(m.fund && m.fund.length && !m.weg)
-        ? fundHtml(m.fund) : esc(dritteZeile(m))}</span>
+      <span class="aus"><span class="ausext" data-layout-ok="one-line excerpt of the letter, cut by design; the full text opens with a tap">${(m.fund && m.fund.length && !m.weg)
+        ? fundHtml(m.fund) : esc(dritteZeile(m))}</span>${(S.neu || trefferUeberall()) && m.ordner_kurz
+          ? `<span class="ort">${m.einsortiert ? "→ " : ""}📁 ${esc(ordnerKurz(m))}</span>`
+          : ""}</span>
     </div></div>`;
 }
 

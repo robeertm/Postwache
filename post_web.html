@@ -171,7 +171,7 @@ body.steht .wappen::after{animation:none;opacity:0}
 .rang .balken i{display:block;height:100%;background:var(--akzent);opacity:.8}
 .rang .n{flex:0 0 3.2rem;text-align:right;font-size:.82rem;
   font-variant-numeric:tabular-nums;color:var(--leise)}
-@media (max-width:520px){ .rang .nam{flex:0 0 7.5rem} }
+@media (max-width:520px){ .rang .nam{flex:0 0 12rem} }
 
 .kz > div{flex:1 1 8rem;background:var(--karte2);border:1px solid var(--rand);
   border-radius:.8rem;padding:.55rem .7rem;text-align:center}
@@ -304,7 +304,14 @@ details summary{cursor:pointer;color:var(--leise);font-size:.86rem;padding:.2rem
   button,input:not([type=checkbox]):not([type=radio]),select{min-height:2.75rem}
   input,select{font-size:max(1rem,16px)}
   .rundtaste{width:2.75rem;height:2.75rem}
+  /* 5.33.1 — the switch keeps its look but gets a 44 px box: a transparent
+     border carries the hit area, the thin outline is drawn inside it. */
+  .knebel{width:calc(52px + 14px);height:calc(30px + 14px);border:7px solid transparent;
+    background-clip:padding-box;box-shadow:inset 0 0 0 1px var(--rand)}
+  .knebel[aria-checked="true"]{border-color:transparent;box-shadow:none}
   details summary{padding:.9rem 0}
+  /* 5.33.4 — a checkbox/radio row is tapped by its label: give it a 44 px box */
+  .zeile label.wachs{min-height:2.75rem}
   .pftaste{min-height:2.75rem}
   .mail select{font-size:max(1rem,16px)}
 }
@@ -1761,12 +1768,26 @@ async function allesZurueck(){
 }
 
 /* ── Chronik ───────────────────────────────────────────────────────────────── */
+/* Titles for history entries the mail client writes without one (literal keys, so the language test sees them). */
+const CHRONIK_ART = {
+  klient_wort: "chronik.art.klient_wort",
+  klient_notwort: "chronik.art.klient_notwort",
+  klient_gesendet: "chronik.art.klient_gesendet",
+  klient_verschoben: "chronik.art.klient_verschoben",
+  klient_geloescht: "chronik.art.klient_geloescht",
+  klient_ordner_fort: "chronik.art.klient_ordner_fort",
+  klient_ordner_gezogen: "chronik.art.klient_ordner_gezogen",
+  klient_regel: "chronik.art.klient_regel"
+};
+function chronikTitel(e){
+  return e.titel || (CHRONIK_ART[e.art] && T[CHRONIK_ART[e.art]] !== undefined ? T[CHRONIK_ART[e.art]] : (e.text || e.art));
+}
 function bauChronik(){
   const c = L.chronik || [];
   return c.length
     ? c.map(e => `<div class="reihe"><div class="txt">
-        <b>${esc(e.titel || e.art)}${e.anzahl > 1 ? " ×" + e.anzahl : ""}</b>
-        <span>${esc(zeit(e.zeit))}${e.detail ? " \u00b7 " + esc(e.detail) : ""
+        <b>${esc(chronikTitel(e))}${e.anzahl > 1 ? " ×" + e.anzahl : ""}</b>
+        <span>${esc(zeit(e.zeit))}${(e.detail || (e.titel || CHRONIK_ART[e.art] ? e.text : "")) ? " \u00b7 " + esc(e.detail || e.text) : ""
           }</span></div></div>`).join("")
     /* 🔴 Stood here in German inside the JavaScript since 2.x. Only found when
        the language test bench was widened to „nichts“ on 2026-09-27 — `\bnicht\b`
@@ -2000,12 +2021,14 @@ async function umzugLage(){
        otherwise stretch a <select> across the full width and two fields become
        four rows. On a phone `flex-wrap` still breaks them. */
     $("#z_wahl").innerHTML = `<div class="zeile" style="flex-wrap:wrap;gap:.5rem">
-      <div class="klein leise" style="flex:0 0 auto">${txt("z.von")}</div>
-      <select id="z_von" style="flex:1 1 11rem;min-width:9rem"
-              onchange="Z_VON=this.value">${wahl(Z_VON)}</select>
-      <div class="klein leise" style="flex:0 0 auto">${txt("z.nach")}</div>
-      <select id="z_nach" style="flex:1 1 11rem;min-width:9rem"
-              onchange="Z_NACH=this.value">${wahl(Z_NACH)}</select>
+      <div style="display:flex;gap:.5rem;align-items:center;flex:1 1 15rem;min-width:0">
+        <div class="klein leise" style="flex:0 0 5.5rem">${txt("z.von")}</div>
+        <select id="z_von" style="flex:1 1 auto;min-width:0"
+                onchange="Z_VON=this.value">${wahl(Z_VON)}</select></div>
+      <div style="display:flex;gap:.5rem;align-items:center;flex:1 1 15rem;min-width:0">
+        <div class="klein leise" style="flex:0 0 5.5rem">${txt("z.nach")}</div>
+        <select id="z_nach" style="flex:1 1 auto;min-width:0"
+                onchange="Z_NACH=this.value">${wahl(Z_NACH)}</select></div>
       </div>
       <div class="zeile"><div class="wachs klein leise">${txt("z.art")}: ${esc(zArtText(a.art))}</div></div>`;
   }
