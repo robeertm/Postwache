@@ -9,6 +9,11 @@ along the way rather than every single step.
 
 ## [Unreleased]
 
+## [5.33.6] - 2026-12-01
+
+### Fixed
+- Switches (the on/off toggles in settings, watch and mail pages): the "off" track was only 1.1–1.4 : 1 against the card in both themes, and the "on" gold track 2.2 : 1 on the light theme. New design variables `--bedien` (control edge/track) and `--daumen` (thumb) give at least 3 : 1 everywhere; in the light theme the "on" track uses the darker writing gold. Checked over every view, 390 and 1512 px, light and dark, Chromium and WebKit: no contrast findings for text, switches or keyboard focus.
+
 ## [5.33.5] - 2026-12-01
 
 ### Fixed

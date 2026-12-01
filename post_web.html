@@ -54,7 +54,7 @@
   --film:rgba(255,255,255,.07); --film2:rgba(255,255,255,.12);
   --feld:rgba(255,255,255,.06);
   --schatten:rgba(0,0,0,.25); --schatten-tief:rgba(0,0,0,.45);
-  --griff:#e7ddcd;
+  --griff:#e7ddcd; --bedien:#7d7264; --daumen:#e7ddcd;
   /* 🔑 TWO golds. `--akzent` is the one to WRITE with, `--akzent-fuell` the one
      to FILL with. In the dark they are the same colour; on paper #e0a458 as text
      is a hint, not a word, so the writing gold goes a few shades deeper while
@@ -85,7 +85,7 @@ html[data-hell]{
   --film:rgba(61,44,22,.05); --film2:rgba(61,44,22,.10);
   --feld:#fffdf8;
   --schatten:rgba(61,44,22,.10); --schatten-tief:rgba(61,44,22,.20);
-  --griff:#8d8371;
+  --griff:#8d8371; --bedien:#7d7262; --daumen:#fffdf8;
   --licht1:rgba(224,164,88,.34); --licht2:rgba(96,165,250,.10);
   --licht3:rgba(224,164,88,.22);
 }
@@ -185,12 +185,14 @@ body.steht .wappen::after{animation:none;opacity:0}
 .reihe .txt b{display:block;font-weight:600}
 .reihe .txt span{font-size:.82rem;color:var(--leise)}
 .knebel{flex:0 0 auto;position:relative;width:52px;height:30px;border-radius:999px;
-  border:1px solid var(--rand);background:var(--film);cursor:pointer;
+  border:1px solid var(--bedien);background:var(--bedien);cursor:pointer;
   transition:background .18s ease,border-color .18s ease}
 .knebel::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;
-  border-radius:50%;background:var(--griff);transition:transform .18s ease}
+  border-radius:50%;background:var(--daumen);transition:transform .18s ease}
 .knebel[aria-checked="true"]{background:var(--akzent-fuell);border-color:var(--akzent-fuell)}
 .knebel[aria-checked="true"]::after{transform:translateX(22px);background:var(--auf-akzent)}
+html[data-hell] .knebel[aria-checked="true"]{background:var(--akzent)}
+html[data-hell] .knebel[aria-checked="true"]::after{background:var(--daumen)}
 
 button{font:inherit;color:var(--text);background:var(--karte2);cursor:pointer;
   border:1px solid var(--rand);border-radius:.7rem;padding:.5rem .9rem;
@@ -307,7 +309,7 @@ details summary{cursor:pointer;color:var(--leise);font-size:.86rem;padding:.2rem
   /* 5.33.1 — the switch keeps its look but gets a 44 px box: a transparent
      border carries the hit area, the thin outline is drawn inside it. */
   .knebel{width:calc(52px + 14px);height:calc(30px + 14px);border:7px solid transparent;
-    background-clip:padding-box;box-shadow:inset 0 0 0 1px var(--rand)}
+    background-clip:padding-box;box-shadow:inset 0 0 0 1px var(--bedien)}
   .knebel[aria-checked="true"]{border-color:transparent;box-shadow:none}
   details summary{padding:.9rem 0}
   /* 5.33.4 — a checkbox/radio row is tapped by its label: give it a 44 px box */

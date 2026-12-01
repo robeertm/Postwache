@@ -57,7 +57,7 @@
      they all stood in the rules as „a little lighter than the ground", which is
      exactly what cannot survive a light ground. */
   --film:rgba(255,255,255,.055); --film2:rgba(255,255,255,.12);
-  --feld:rgba(0,0,0,.28); --griff:#e7ddcd; --stark:#fffaf2;
+  --feld:rgba(0,0,0,.28); --griff:#e7ddcd; --bedien:#7d7264; --daumen:#e7ddcd; --stark:#fffaf2;
   --schatten:rgba(0,0,0,.45); --schatten-tief:rgba(0,0,0,.6);
   /* Red and amber as TEXT need the other end of their scale on paper — a pale
      #fca5a5 is a warning nobody can read on white. And the frame the letter sits
@@ -87,7 +87,7 @@ html[data-hell]{
   --akzent:#9a5a17;
   --ok:#0f7a4f; --info:#1a5fc8; --warnung:#95600a; --kritisch:#b42318;
   --film:rgba(61,44,22,.05); --film2:rgba(61,44,22,.10);
-  --feld:#fffdf8; --griff:#8d8371; --stark:#1d1409;
+  --feld:#fffdf8; --griff:#8d8371; --bedien:#7d7262; --daumen:#fffdf8; --stark:#1d1409;
   --schatten:rgba(61,44,22,.16); --schatten-tief:rgba(61,44,22,.22);
   --gefahr:#b42318; --warnton:#8a5a06; --briefgrund:#fffdf8;
   --wahl:rgba(26,95,200,.12); --offen:rgba(224,164,88,.28);
@@ -526,12 +526,14 @@ body[data-blick="lese"] .raum[data-vorschau="aus"] .liste{display:none}
 .reihe .txt span{font-size:.76rem;color:var(--leise)}
 .reihe .stell{flex:0 0 auto;width:11rem;max-width:45%}
 .knebel{flex:0 0 auto;position:relative;width:46px;height:27px;border-radius:999px;
-  border:1px solid var(--rand);background:var(--film2);cursor:pointer}
+  border:1px solid var(--bedien);background:var(--bedien);cursor:pointer}
 .knebel::after{content:"";position:absolute;top:2px;left:2px;width:21px;height:21px;
-  border-radius:50%;background:var(--griff);transition:transform .16s ease}
+  border-radius:50%;background:var(--daumen);transition:transform .16s ease}
 .knebel[aria-checked="true"]{background:var(--akzent-fuell);
   border-color:var(--akzent-fuell)}
 .knebel[aria-checked="true"]::after{transform:translateX(19px);background:var(--akzent-tief)}
+html[data-hell] .knebel[aria-checked="true"]{background:var(--akzent)}
+html[data-hell] .knebel[aria-checked="true"]::after{background:var(--daumen)}
 .feldpaar{display:flex;gap:.6rem;flex-wrap:wrap}
 .feldpaar > div{flex:1 1 12rem;min-width:0}
 .empf{display:flex;align-items:center;gap:.5rem;margin-bottom:.4rem}
