@@ -72,6 +72,13 @@ try:
     import klient as KL              # since 5.0.0: the mail client
 except Exception:                    # and the watchman page must not fail because of it
     KL = None
+def _klartext(e, wer="server"):
+    """Plain words plus „what now" for the reader; the raw error stays in the log."""
+    if KL is not None:
+        return KL.klartext(e, wer)
+    return txt("k.fehler.sonst", wer=txt("k.fehler.wer.server"))
+
+
 try:
     import lesezugang as LZ          # since 5.23.0: the read-only door for one program
                                      # (5.24.0: plus its own move-to-trash door;
@@ -1120,10 +1127,10 @@ def pruefen(adresse: str, passwort: str, server: str, port: int) -> dict:
                 m.logout()
             except Exception:
                 pass
-    except imaplib.IMAP4.error as e:
-        return {"ok": False, "text": txt("a.postfach_lehnt_ab", fehler=str(e)[:180])}
     except Exception as e:
-        return {"ok": False, "text": txt("a.keine_verbindung", fehler=str(e)[:180])}
+        if W is not None:
+            W.log("Postfach pruefen: %s" % type(e).__name__)
+        return {"ok": False, "text": _klartext(e, "postfach")}
 
 
 def einstellung_setzen(d: dict) -> dict:
@@ -1233,7 +1240,7 @@ def zuruecksortieren(eintraege: list) -> dict:
                 else:
                     fehler += 1
     except Exception as e:
-        return {"ok": False, "text": txt("a.postfach", fehler=str(e)[:160])}
+        return {"ok": False, "text": _klartext(e, "postfach")}
     try:
         tmp = os.path.join(OUT, "journal.jsonl.tmp")
         with open(tmp, "w", encoding="utf-8") as fh:
@@ -2622,7 +2629,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 return self._sende(200, lage())
             except Exception as e:
-                return self._sende(500, {"fehler": str(e)[:200]})
+                log_fehler("Lage", e)
+                return self._sende(500, {"fehler": _klartext(e, "server")})
         if self.path.startswith("/api/installer"):
             return self._installer()
         if pfad.rstrip("/") in ("/post", "/postfach") and pfad != "/":
@@ -2937,7 +2945,8 @@ class Handler(BaseHTTPRequestHandler):
                 pf_waehlen("")
                 klient_merken("")
         except Exception as e:
-            return self._sende(200, {"ok": False, "text": str(e)[:200]})
+            log_fehler("Aktion " + name, e)
+            return self._sende(200, {"ok": False, "text": _klartext(e, "server")})
 
     def _klient_aktion(self, name: str, d: dict):
         """Every client action goes through here — and through the door first.

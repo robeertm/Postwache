@@ -43,6 +43,7 @@ import secrets
 import select
 import smtplib
 import socket
+import ssl
 import string
 import sys
 import threading
@@ -174,6 +175,33 @@ def txt(schluessel: str, **werte) -> str:
 def log(nachricht: str) -> None:
     if W is not None:
         W.log(nachricht)
+
+
+def klartext(e: BaseException, wer: str = "server") -> str:
+    """An error for the READER: what happened in plain words plus „what now" —
+    never an error code, a host name or the library's own sentence (that goes to
+    the log, where `_fehler_kurz` strips addresses). `wer` is the part that
+    failed: „postfach" (IMAP), „postausgang" (SMTP) or „server" (this program)."""
+    # literal keys, so the translation check can see that they are used
+    namen = {"postfach": "k.fehler.wer.postfach", "postausgang": "k.fehler.wer.postausgang"}
+    name = txt(namen.get(wer, "k.fehler.wer.server"))
+    low = ("%s %s" % (type(e).__name__, e)).lower()
+    if (isinstance(e, smtplib.SMTPAuthenticationError)
+            or any(w in low for w in ("authenticat", "login failed", "invalid credentials",
+                                      "authorizationfailed", "[auth", "password", "logon"))):
+        art = "anmeldung"
+    elif isinstance(e, ssl.SSLError) or "certificate" in low:
+        art = "zertifikat"
+    elif isinstance(e, (TimeoutError, socket.timeout)) or "timed out" in low:
+        art = "zeit"
+    elif isinstance(e, (OSError, EOFError, smtplib.SMTPException, imaplib.IMAP4.abort)):
+        art = "kein_weg"
+    else:
+        art = "sonst"
+    texte = {"anmeldung": "k.fehler.anmeldung", "zertifikat": "k.fehler.zertifikat",
+             "zeit": "k.fehler.zeit", "kein_weg": "k.fehler.kein_weg",
+             "sonst": "k.fehler.sonst"}
+    return txt(texte[art], wer=name)
 
 
 # ── Settings ────────────────────────────────────────────────────────────
@@ -587,7 +615,8 @@ def notwort_anfordern() -> dict:
         ort = _not_datei_legen(wort, bis)
     except OSError as e:
         _not_schreiben({})
-        return {"ok": False, "text": txt("k.not_fehler", fehler=str(e)[:160])}
+        log("Einmalwort nicht hinterlegt: %s" % _fehler_kurz(e))
+        return {"ok": False, "text": txt("k.not_fehler", fehler=klartext(e, "server"))}
     if W is not None:
         W.chronik("klient_notwort", text="Einmalwort als Datei")
     return {"ok": True, "weg": "datei", "datei": ort, "dateiname": NOT_DATEI,
@@ -2276,7 +2305,8 @@ class Briefkasten(W.Postfach if W is not None else object):
             self.m.create(self._zitat(voll))
             self.m.subscribe(self._zitat(voll))
         except Exception as e:
-            return {"ok": False, "text": str(e)[:160]}
+            log("Ordner anlegen gescheitert: %s" % _fehler_kurz(e))
+            return {"ok": False, "text": klartext(e, "postfach")}
         self.baum_stand = (0.0, [])
         return {"ok": True, "name": voll, "text": txt("k.ordner_da", o=pfad)}
 
@@ -3456,7 +3486,7 @@ def _smtp_fehlertext(e: Exception) -> str:
         return txt("k.smtp_anmeldung")
     if isinstance(e, SMTP_VORUEBERGEHEND):
         return txt("k.smtp_kein_weg", n=1 + len(SMTP_WARTEN))
-    return txt("k.smtp_fehler", fehler=str(e)[:160])
+    return klartext(e, "postausgang")
 
 
 def smtp_pruefen(d: dict) -> dict:
@@ -3878,7 +3908,7 @@ def senden(d: dict) -> dict:
             verbindung.quit()
         except Exception:
             pass
-        return {"ok": False, "text": txt("k.smtp_fehler", fehler=str(e)[:160])}
+        return {"ok": False, "text": klartext(e, "postausgang")}
     try:
         verbindung.quit()
     except Exception:
@@ -4001,7 +4031,8 @@ def lage(pf_id: str) -> dict:
         faehig = tu(pf_id, lambda k: {"sort": k.kann("SORT"), "move": k.kann("MOVE"),
                                       "trenner": k.trenner})
     except Exception as e:
-        return {"ok": False, "text": str(e)[:200], "einst": einstellungen(),
+        log("Lage: Postfach nicht lesbar: %s" % _fehler_kurz(e))
+        return {"ok": False, "text": klartext(e, "postfach"), "einst": einstellungen(),
                 "ordner": [], "faehig": {}}
     return {
         "ok": True, "einst": einstellungen(), "ordner": ordner, "faehig": faehig,

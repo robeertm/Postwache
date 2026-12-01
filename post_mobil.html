@@ -859,7 +859,7 @@ async function sende(aktion, daten){
   const r = await fetch("/api/" + aktion, {method:"POST",
     headers:{"Content-Type":"application/json"},
     body: JSON.stringify(Object.assign({pf:S.pf}, daten || {}))});
-  const a = await r.json().catch(() => ({ok:false, text:"HTTP " + r.status}));
+  const a = await r.json().catch(() => ({ok:false, text:txt("k.keine_verbindung")}));
   if(a && a.gesperrt){ torZeigen({wort:true, an:false}); throw new Error("gesperrt"); }
   return a;
 }

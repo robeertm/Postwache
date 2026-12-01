@@ -1013,7 +1013,7 @@ async function sende(aktion, daten){
   const r = await fetch("/api/" + aktion, {method:"POST",
     headers:{"Content-Type":"application/json"},
     body: JSON.stringify(Object.assign({pf: S.pf}, daten || {}))});
-  const a = await r.json().catch(() => ({ok:false, text:"HTTP " + r.status}));
+  const a = await r.json().catch(() => ({ok:false, text:txt("k.keine_verbindung")}));
   /* 🔴 A session can expire while the page is open. Then EVERY answer says
      „locked" — and the page has to go back to the door instead of drawing empty
      lists and letting the reader think the mailbox is empty. */

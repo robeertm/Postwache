@@ -7,6 +7,13 @@ This file starts with the first public release. The project was developed
 privately before that; the summary under *0.1.0 – 2.6.2* lists what arrived
 along the way rather than every single step.
 
+## [Unreleased]
+
+## [5.33.5] - 2026-12-01
+
+### Fixed
+- Errors in plain words: when the mailbox, the outgoing server or the program itself cannot be reached, the login has expired or been refused, the secure connection fails or something unexpected happens, the page now says what happened and "what now" in all five languages. It never shows an error code, a host name, an address or the mail library's own sentence any more (those stay in the log). A failed request no longer shows "HTTP 500"; it says there is no connection and what to do.
+
 ## [5.33.4] - 2026-11-30
 
 ### Fixed
