@@ -98,8 +98,20 @@ def falten_mit_karte(text: str) -> tuple:
     """(folded, [index in the original for every folded character]) — what a
     highlighted excerpt needs to find its way back from the folded text to the
     letters the reader sees. Produces exactly what `falten()` produces."""
+    text = text or ""
+    if text.isascii():
+        # 🔑 Fast path (the usual letter): ASCII folds one character to one,
+        # only „ae/oe/ue" collapse — found by one regex, the map is a slice.
+        t = text.casefold()
+        if len(t) == len(text):
+            karte, letzte = [], 0
+            for m in _AOU_E.finditer(t):
+                karte.extend(range(letzte, m.start() + 1))
+                letzte = m.end()
+            karte.extend(range(letzte, len(t)))
+            return _AOU_E.sub(lambda m: m.group(0)[0], t), karte
     zeichen, karte = [], []
-    for i, c in enumerate(text or ""):
+    for i, c in enumerate(text):
         for z in _zeichen_falten(c):
             zeichen.append(z)
             karte.append(i)
@@ -162,6 +174,7 @@ CREATE TABLE IF NOT EXISTS mails(
 CREATE INDEX IF NOT EXISTS mails_msgid ON mails(msgid);
 CREATE INDEX IF NOT EXISTS mails_datum ON mails(datum);
 CREATE INDEX IF NOT EXISTS mails_fbetreff ON mails(fbetreff);
+CREATE INDEX IF NOT EXISTS mails_weg ON mails(weg, ordner, id);
 CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(
     betreff, von, an, anhang, text, tokenize='trigram');
 CREATE TABLE IF NOT EXISTS worte(w TEXT PRIMARY KEY);
@@ -1438,7 +1451,7 @@ def _abfragen(db, begriffe, sieb: str, erlaubt: set, oder: bool = False) -> list
     sql = ("SELECT m.datum, m.ordner, m.uid, m.id, m.kopf, m.flaggen, m.anhang "
            "FROM mails m ")
     werte = []
-    bedingungen = ["m.weg=0"]
+    bedingungen = ["+m.weg=0"]
     if lang:
         sql += "JOIN fts ON fts.rowid=m.id "
         bedingungen.append("fts MATCH ?")

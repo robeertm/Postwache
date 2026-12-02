@@ -9,6 +9,11 @@ along the way rather than every single step.
 
 ## [Unreleased]
 
+## [5.33.7] - 2026-12-02
+
+### Fixed
+- Big mailboxes: highlighted search-hit pieces are found by a fast folding path (identical results), and the row count behind conversation numbers and index coverage is answered by a small covering index instead of a full scan. A load-time bench with 10 000 invented rows guards both.
+
 ## [5.33.6] - 2026-12-01
 
 ### Fixed
