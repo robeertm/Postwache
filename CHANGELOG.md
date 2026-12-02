@@ -9,6 +9,12 @@ along the way rather than every single step.
 
 ## [Unreleased]
 
+## [5.33.8] - 2026-12-02
+
+### Fixed
+- Phone start view „New“ loads faster on big mailboxes: the first 50 rows are drawn at once, the rest follows while scrolling.
+- Search sheet on the phone: the filter chips under the search field are no longer squeezed when a search has many hits.
+
 ## [5.33.7] - 2026-12-02
 
 ### Fixed
