@@ -9,6 +9,12 @@ along the way rather than every single step.
 
 ## [Unreleased]
 
+## [5.33.9] - 2026-12-07
+
+### Changed
+- README screenshots (16 images) retaken against 5.33.8: Chromium wide, WebKit phone, invented demo data, same image sizes as before.
+- README: the "Works with DocuSort" table now stacks vertically, so it no longer scrolls sideways on a 390 px screen.
+
 ## [5.33.8] - 2026-12-02
 
 ### Fixed

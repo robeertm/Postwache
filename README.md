@@ -503,9 +503,6 @@ page in English that answers in German is a page that was only half done.
 
 ## Works with DocuSort
 
-<table>
-<tr><td width="62%">
-
 [**DocuSort**](https://github.com/robeertm/DocuSort) is the other half of the
 same idea: it files the *documents* — invoices, statements, contracts — reads
 the amounts, and matches them against your bank bookings.
@@ -537,8 +534,6 @@ for it where it can actually be reached — same Docker network, same machine,
 or your tailnet. No network is scanned; only places that follow from how the
 two are installed get asked.
 
-</td><td>
-
 **Together**
 
 ```
@@ -553,9 +548,6 @@ two are installed get asked.
      ▼
   answered
 ```
-
-</td></tr>
-</table>
 
 ## Privacy
 

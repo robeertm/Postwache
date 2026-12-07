@@ -21,6 +21,11 @@ from datetime import datetime, timedelta
 _p = argparse.ArgumentParser(add_help=True)
 _p.add_argument("ziel", nargs="?", default="/tmp/postwache-demo")
 _p.add_argument("--sprache", default="de", choices=("de", "en"))
+# 🔑 For pictures: anchor the invented world on TODAY. The fixed anchor is right for
+#    the benches (the same numbers every run), but a README picture taken months
+#    later says "last looked 65 days ago" and the chart ends in the past.
+_p.add_argument("--heute", action="store_true",
+                help="anchor the invented data on the current time instead of a fixed date")
 _a = _p.parse_args()
 
 ZIEL = os.path.abspath(_a.ziel)
@@ -31,6 +36,8 @@ for d in (STATE, OUT, PF, os.path.join(STATE, "pf", "buero")):
     os.makedirs(d, exist_ok=True)
 random.seed(20260925)
 JETZT = datetime(2026, 9, 25, 19, 40)
+if _a.heute:
+    JETZT = datetime.now().replace(second=0, microsecond=0)
 
 
 def schreib(pfad, daten, modus=0o644):
