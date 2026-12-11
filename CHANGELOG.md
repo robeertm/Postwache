@@ -9,6 +9,16 @@ along the way rather than every single step.
 
 ## [Unreleased]
 
+## [5.34.0] - 2026-12-11
+
+### Added
+- Read-only door: `GET /api/lesezugang/zustand?message_id=…` (up to 25 IDs, read token only) asks the server right now whether a mail is unread, read or gone (deleted, in the trash or moved away), or unknown (server unreachable or mail never seen — never guessed). Flags only, no subject or sender, read-only, the trash folder is never opened.
+- Read-only door: `mails?…&frisch=1` waits (up to 20 s) for a read/unread state of its own; the answer carries `stand_alter_s`.
+
+### Fixed
+- Read-only door: a reader asking every few minutes always saw the read/unread state of its previous question, so a mail read or deleted meanwhile still looked open for up to 10–20 minutes, and a brand-new one looked gone. `frisch=1` fixes it.
+- Tailscale in the image 1.106.4.
+
 ## [5.33.9] - 2026-12-07
 
 ### Changed

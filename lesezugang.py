@@ -3,6 +3,7 @@
 
     GET /api/lesezugang/mails?tage=3&max=20&ungelesen=0&suche=<word>
     GET /api/lesezugang/mail?message_id=<id>          (one mail, with its text)
+    GET /api/lesezugang/zustand?message_id=<id>&...   (read? gone? asked of the server now)
     Authorization: Bearer <token>
 
 And, behind a SECOND door with a key of its own, two actions for the same reader:
@@ -153,6 +154,8 @@ AKTION_DATEI = "lesezugang_aktion.json"     # the action key: a file of its own
 PFAD = "/api/lesezugang/mails"
 AKTION_PFAD = "/api/lesezugang/loeschen"
 MAIL_PFAD = "/api/lesezugang/mail"          # read door: one mail with its text
+ZUSTAND_PFAD = "/api/lesezugang/zustand"    # read door: where is it NOW, read or not (5.34.0)
+ZUSTAND_MAX = 25                # most Message-IDs one state request may name
 SENDEN_PFAD = "/api/lesezugang/senden"      # action door: reply, forward, new
 AKTION_MAX = 25                 # most mails one action request may name
 AKTION_KOERPER = 64 * 1024      # largest action request body accepted
@@ -166,6 +169,8 @@ KURZ = 300                      # longest excerpt handed out
 VERLAUF_MAX = 30                # 5.32.0: messages of a conversation handed out (newest)
 STAND_FRIST = 120               # seconds before the read/unread state is refreshed
 STAND_WARTEN = 4.0              # how long a first request waits for that state
+FRISCH_ALTER = 5                # seconds: `frisch=1` accepts a state this young
+FRISCH_WARTEN = 20.0            # how long `frisch=1` waits for a state of its own
 BREMSE_N, BREMSE_S = 10, 60     # wrong tokens per minute before the door slows down
 
 # class → (rank, importance). Rank 1 is said first. The five alarm classes are
@@ -188,11 +193,11 @@ VERSCHOBEN, NICHT_DA, SCHON_IM_KORB, KEIN_KORB, KEIN_MOVE, FEHLGESCHLAGEN = (
 # What reading one mail or sending may answer as `fehler` — nothing else.
 (KEINE_ID, MAIL_FEHLT, IM_KORB, UNERREICHBAR, FALSCHE_ART, KEIN_EMPF, SCHLECHTER_EMPF,
  ZU_VIELE, KEIN_TEXT, KEIN_BETREFF, ZU_LANG, KEIN_SMTP, KEIN_POSTFACH, GRENZE,
- NICHT_GESENDET) = (
+ NICHT_GESENDET, ZU_VIELE_IDS) = (
     "no message_id", "mail not found", "already in trash", "mailbox unreachable",
     "bad art", "no recipient", "bad recipient", "too many recipients", "no text",
     "no subject", "too long", "no smtp configured", "no mailbox", "send limit reached",
-    "send failed")
+    "send failed", "too many ids")
 # … and the HTTP code each one is answered with (anything unlisted: 400).
 FEHLER_CODE = {MAIL_FEHLT: 404, IM_KORB: 404, UNERREICHBAR: 502, KEIN_SMTP: 503,
                KEIN_POSTFACH: 503, GRENZE: 429, NICHT_GESENDET: 502}
@@ -417,6 +422,7 @@ def _auffrischen(pf_id: str, ordner: set, seit: datetime) -> None:
     """Ask only the folders the list points at — on a connection of its own that
     CANNOT write (`schreiben=False`: every folder is opened with EXAMINE)."""
     mails, gesehen = {}, set()
+    begonnen = time.time()          # the state is as old as the moment it was ASKED
     try:
         zug = KL._zugang(pf_id)
         if not zug:
@@ -444,31 +450,45 @@ def _auffrischen(pf_id: str, ordner: set, seit: datetime) -> None:
         with _S_SCHLOSS:
             _FAEDEN.pop(pf_id, None)
     with _S_SCHLOSS:
-        _STAND[pf_id] = {"zeit": time.time(), "mails": mails, "ordner": gesehen,
+        _STAND[pf_id] = {"zeit": begonnen, "mails": mails, "ordner": gesehen,
                          "seit": seit}
 
 
-def _stand(pf_id: str, ordner: set, seit: datetime) -> dict:
+def _stand(pf_id: str, ordner: set, seit: datetime, frisch: bool = False) -> dict:
     """The read/unread state — refreshed in the background when it is old, does
-    not cover the folders asked for, or starts later than the window."""
-    with _S_SCHLOSS:
-        s = _STAND.get(pf_id)
-        alt = (s is None or time.time() - s["zeit"] > STAND_FRIST
-               or not ordner <= s["ordner"] or seit < s["seit"])
-        faden = _FAEDEN.get(pf_id)
-        if alt and faden is None:
-            faden = threading.Thread(target=_auffrischen, args=(pf_id, set(ordner), seit),
-                                     daemon=True, name="lesezugang")
-            _FAEDEN[pf_id] = faden
-            faden.start()
-    if s is None and faden is not None:
-        faden.join(STAND_WARTEN)
+    not cover the folders asked for, or starts later than the window.
+
+    🔴 5.34.0: without `frisch` the answer is still the OLD state while the
+    refresh runs — right for a dashboard that must answer in milliseconds, wrong
+    for a reader that asks every ten minutes and acts on it: it always saw the
+    state of its PREVIOUS question. `frisch=True` waits (up to FRISCH_WARTEN)
+    for a state that was asked after this request began."""
+    anfang = time.time()
+    s = None
+    for _ in range(2 if frisch else 1):
         with _S_SCHLOSS:
             s = _STAND.get(pf_id)
+            alt_s = FRISCH_ALTER if frisch else STAND_FRIST
+            alt = (s is None or time.time() - s["zeit"] > alt_s
+                   or not ordner <= s["ordner"] or seit < s["seit"])
+            faden = _FAEDEN.get(pf_id)
+            if alt and faden is None:
+                faden = threading.Thread(target=_auffrischen, args=(pf_id, set(ordner), seit),
+                                         daemon=True, name="lesezugang")
+                _FAEDEN[pf_id] = faden
+                faden.start()
+        if not (alt and faden is not None and (frisch or s is None)):
+            break
+        faden.join(FRISCH_WARTEN if frisch else STAND_WARTEN)
+        with _S_SCHLOSS:
+            s = _STAND.get(pf_id)
+        # A thread that was already running when we came may hold data from
+        # before this request: take one more round for a state of our own.
+        if not frisch or (s and s["zeit"] >= anfang and ordner <= s["ordner"]):
+            break
     return s or {"zeit": 0, "mails": {}, "ordner": set(), "seit": seit}
 
 
-# ── The answer ────────────────────────────────────────────────────────────────
 def _zahl(werte: dict, name: str, lo: int, hi: int, vorgabe: int) -> int:
     try:
         return max(lo, min(int((werte.get(name) or [vorgabe])[0]), hi))
@@ -494,6 +514,8 @@ def mails(abfrage: dict) -> dict:
     tage = _zahl(abfrage, "tage", 1, 365 if suche else 14, 90 if suche else 3)
     hoechstens = _zahl(abfrage, "max", 1, 50, 20)
     nur_ungelesen = (abfrage.get("ungelesen") or ["0"])[0] in ("1", "true", "ja")
+    frisch = (abfrage.get("frisch") or ["0"])[0] in ("1", "true", "ja")
+    alter = []
     grenze = datetime.now().astimezone() - timedelta(days=tage)
     wort = W.normal(suche) if suche else ""
     raus, gesamt = [], 0
@@ -532,7 +554,8 @@ def mails(abfrage: dict) -> dict:
         # The state only for what can make it into the answer — the newest first.
         eintraege.sort(key=lambda t: t[0], reverse=True)
         eintraege = eintraege[:300]
-        stand = _stand(pid, {_ordner_von(e) for _, e in eintraege}, min(t for t, _ in eintraege))
+        stand = _stand(pid, {_ordner_von(e) for _, e in eintraege}, min(t for t, _ in eintraege), frisch)
+        alter.append(max(0, int(time.time() - stand["zeit"])) if stand["zeit"] else None)
         for wann, e in eintraege:
             k = e.get("kopf") or {}
             klasse = e.get("klasse") or "unklar"
@@ -571,7 +594,8 @@ def mails(abfrage: dict) -> dict:
     raus.sort(key=lambda m: m["zeit"], reverse=True)
     raus.sort(key=lambda m: m["rang"])
     return {"ok": True, "fassung": _version(), "stand": datetime.now().astimezone().isoformat(timespec="seconds"),
-            "tage": tage, "gesamt": gesamt, "anzahl": min(len(raus), hoechstens),
+            "tage": tage, "stand_alter_s": (None if None in alter else max(alter)) if alter else 0,
+            "gesamt": gesamt, "anzahl": min(len(raus), hoechstens),
             "gekuerzt": len(raus) > hoechstens, "mails": raus[:hoechstens]}
 
 
@@ -779,6 +803,76 @@ def _live(mid: str, mit_kopf: bool = False) -> tuple:
     if not m or (m.get("message_id") or "").strip() != mid:
         return pid, MAIL_FEHLT, "", {}
     return pid, "", ordner, m
+
+
+# ── Where is it NOW: one cheap, read-only question per mail (5.34.0) ─────────
+UNGELESEN, GELESEN, WEG, UNBEKANNT = "ungelesen", "gelesen", "weg", "unbekannt"
+
+
+def zustand(abfrage: dict) -> dict:
+    """The state of up to ZUSTAND_MAX mails, asked of the server RIGHT NOW.
+
+    `GET /api/lesezugang/zustand?message_id=<id>&message_id=<id>` (read key).
+    Per Message-ID: `ungelesen` (lies in a folder, not read), `gelesen`,
+    `weg` (not where the watchman filed it nor in the inbox any more — deleted,
+    moved to the trash or moved away by hand: either way the owner has dealt
+    with it) or `unbekannt` (the server could not be asked, or the watchman
+    never saw that mail: no guess — a reader must go on as before).
+
+    🔴 For a reader that SAYS something about a mail: ask here immediately
+    before saying it. The list (`mails`) is a cached picture. Read-only like
+    the rest of this door (EXAMINE, no PEEK needed: only flags are read); the
+    trash is never opened. The answer carries no subject, sender or text."""
+    gefragt = []
+    for roh in abfrage.get("message_id") or []:
+        mid = _mid_sauber(roh)
+        if mid and mid not in gefragt:
+            gefragt.append(mid)
+    if not gefragt:
+        return {"ok": False, "fehler": KEINE_ID}
+    if len(gefragt) > ZUSTAND_MAX:
+        return {"ok": False, "fehler": ZU_VIELE_IDS}
+    wo = _bekannt(gefragt)
+    pfs = W.postfaecher()
+    erster = pfs[0]["id"] if pfs else ""
+    gruppen: dict = {}
+    for mid in gefragt:
+        pid, eintraege = wo.get(mid, (erster, []))
+        gruppen.setdefault(pid, []).append((mid, eintraege))
+    raus = {}
+    for pid, liste in gruppen.items():
+        try:
+            korb = _korb(pid)
+            zug = KL._zugang(pid)
+            if not zug:
+                raise RuntimeError("no mailbox")
+            with KL.Briefkasten(zug, schreiben=False) as k:
+                for mid, eintraege in liste:
+                    raus[mid] = _zustand_eins(k, mid, eintraege, korb)
+        except Exception as e:
+            W.log("Lesezugang: Zustand nicht lesbar: %s" % type(e).__name__)
+        for mid, _ in liste:
+            raus.setdefault(mid, {"zustand": UNBEKANNT, "ordner": ""})
+    zaehl = {}
+    for v in raus.values():
+        zaehl[v["zustand"]] = zaehl.get(v["zustand"], 0) + 1
+    W.log("Lesezugang: Zustand von %d Mails angefragt, %s" % (len(raus), zaehl))
+    return {"ok": True, "fassung": _version(),
+            "stand": datetime.now().astimezone().isoformat(timespec="seconds"), "zustaende": raus}
+
+
+def _zustand_eins(k, mid: str, eintraege: list, korb: str) -> dict:
+    """One mail → {"zustand", "ordner"} on an open read-only connection."""
+    try:
+        ergebnis, ordner, uids = _orten(k, mid, eintraege, korb, korb_ansehen=False)
+        if ergebnis:
+            # The watchman knew it; it is in the trash or in no folder it could be in.
+            return {"zustand": WEG if eintraege else UNBEKANNT, "ordner": ""}
+        satz = k.koepfe(uids[:1]).get(uids[0]) or {}
+        return {"zustand": GELESEN if satz.get("gelesen") else UNGELESEN, "ordner": _anzeige(ordner)}
+    except Exception as e:
+        W.log("Lesezugang: Zustand einer Mail nicht lesbar: %s" % type(e).__name__)
+        return {"zustand": UNBEKANNT, "ordner": ""}
 
 
 KOPF_MAX = 200                  # longest single value handed out in `kopf`

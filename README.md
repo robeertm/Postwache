@@ -610,6 +610,24 @@ GET /api/lesezugang/mail?message_id=<id>
 Authorization: Bearer <token>
 ```
 
+A reader that is about to *say something* about a mail should first ask where
+that mail is right now. The list above is a cached picture (the read/unread
+state is refreshed in the background, so a reader asking every few minutes sees
+the state of its previous question). Two read-only answers to that:
+
+```
+GET /api/lesezugang/zustand?message_id=<id>&message_id=<id>      # up to 25
+GET /api/lesezugang/mails?...&frisch=1                           # waits for a state of its own
+Authorization: Bearer <token>
+```
+
+`zustand` asks the server immediately and answers per Message-ID with
+`ungelesen`, `gelesen`, `weg` (no longer where it was filed or in the inbox —
+deleted, in the trash or moved away) or `unbekannt` (server not reachable or
+mail never seen: a reader must not guess). No subject, no sender. The trash is
+never opened. The list answer also carries `stand_alter_s`, the age of the
+read/unread state it was built from.
+
 Acting is a second door with a second key (`lesezugang.py neu-aktion`,
 `aus-aktion`); the read token never opens it and its token never reads:
 

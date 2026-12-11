@@ -2618,6 +2618,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._lesezugang(abfrage)
         if pfad == "/api/lesezugang/mail":
             return self._lesezugang_mail(abfrage)
+        if pfad == "/api/lesezugang/zustand":
+            return self._lesezugang_zustand(abfrage)
         # Every other path under the reader's namespace does not exist — it never
         # falls through to anything of the page.
         if "/api/lesezugang" in pfad:
@@ -2683,6 +2685,24 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             try:
                 W.log("Lesezugang (Mail): %s" % type(e).__name__)
+            except Exception:
+                pass
+            return self._sende(500, {"ok": False, "fehler": "internal"})
+        return self._sende(LZ.http_code(erg), erg)
+
+    def _lesezugang_zustand(self, abfrage: dict):
+        """`GET /api/lesezugang/zustand?message_id=<id>&...` — read, gone or still open?
+        Reading, so the READ key only; the answer carries no mail content."""
+        if LZ is None or W is None or KL is None:
+            return self._sende(404, {"ok": False, "fehler": "not found"})
+        code = LZ.pruefen(self.headers.get("Authorization") or "", self.client_address[0])
+        if code != 200:
+            return self._lesezugang_abweisen(code)
+        try:
+            erg = LZ.zustand(abfrage)
+        except Exception as e:
+            try:
+                W.log("Lesezugang (Zustand): %s" % type(e).__name__)
             except Exception:
                 pass
             return self._sende(500, {"ok": False, "fehler": "internal"})
