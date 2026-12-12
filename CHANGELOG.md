@@ -9,6 +9,11 @@ along the way rather than every single step.
 
 ## [Unreleased]
 
+## [5.34.1] - 2026-12-11
+
+- Tailscale in the image 1.106.5.
+- Maintenance release otherwise; no other change visible to users.
+
 ## [5.34.0] - 2026-12-11
 
 ### Added
