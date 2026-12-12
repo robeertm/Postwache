@@ -2658,6 +2658,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._lesezugang_mail(abfrage)
         if pfad == "/api/lesezugang/zustand":
             return self._lesezugang_zustand(abfrage)
+        if pfad == "/api/lesezugang/rechnungsziel":
+            return self._lesezugang_rechnungsziel()
         # Every other path under the reader's namespace does not exist — it never
         # falls through to anything of the page.
         if "/api/lesezugang" in pfad:
@@ -2745,6 +2747,35 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             return self._sende(500, {"ok": False, "fehler": "internal"})
         return self._sende(LZ.http_code(erg), erg)
+
+    def _lesezugang_rechnungsziel(self):
+        """`GET /api/lesezugang/rechnungsziel` — how the invoice hand-over is doing.
+
+        Reading, so the READ key only. The answer is counts and codes: no sender,
+        no provider name, no invoice, no mail content. `dauerfehler` is null while
+        every failure still heals by repeating; it is filled only for what does
+        not go away (see `rechnungsziel._dauerfehler`) — that is the one line a
+        night report may want to carry."""
+        if LZ is None or RZ is None:
+            return self._sende(404, {"ok": False, "fehler": "not found"})
+        code = LZ.pruefen(self.headers.get("Authorization") or "", self.client_address[0])
+        if code != 200:
+            return self._lesezugang_abweisen(code)
+        try:
+            k = RZ.kurz()
+            lauf = k.get("lauf") or {}
+            return self._sende(200, {
+                "ok": True, "aktiv": k["aktiv"], "eingerichtet": k["eingerichtet"],
+                "trockenlauf": k["trockenlauf"], "dauerfehler": k.get("dauerfehler"),
+                "lauf": {n: lauf.get(n) for n in ("zeit", "art", "trocken", "ok", "code", "mails", "gelesen",
+                                                   "gesendet", "doppelt", "leer", "uebersprungen", "fehler",
+                                                   "unvollstaendig", "fehlerarten")}})
+        except Exception as e:
+            try:
+                W.log("Lesezugang (Rechnungsziel): %s" % type(e).__name__)
+            except Exception:
+                pass
+            return self._sende(500, {"ok": False, "fehler": "internal"})
 
     def _lesezugang_loeschen(self):
         """`POST /api/lesezugang/loeschen` — move into the trash."""

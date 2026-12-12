@@ -1,0 +1,46 @@
+# Link the Postwache to an EV tracker that runs on the SAME Docker host.
+#
+# Use it TOGETHER with the main file, it only adds a network:
+#
+#     docker network create ev-link          # once, on this host
+#     docker compose -f docker-compose.yml -f docker-compose.ev-link.yml up -d
+#
+# or, once and for all, put this line into `.env` next to the compose file (the
+# way the Tailscale overlay does it), so that a plain `docker compose up -d` and
+# the one-click updater keep the link:
+#
+#     COMPOSE_FILE=docker-compose.yml:docker-compose.ev-link.yml
+#
+# 🔑 WHY A NAMED NETWORK, DECLARED IN BOTH COMPOSE FILES
+# A container that is connected to a network by hand (`docker network connect`)
+# loses the connection the next time it is recreated — by an update, by
+# `docker compose up`, by a watcher that pulls a new image. A network that is
+# written into BOTH compose files is part of each container's definition: it
+# comes back every time. The network itself is created once by you and belongs
+# to no compose project, so taking one project down never removes it for the
+# other.
+#
+# The tracker's side is the same idea (see its own compose overlay): it joins
+# `ev-link` under the alias you will type as the address below.
+#
+# Then, on the settings page, card EV tracker, set the address to
+#     http://<alias>:<port of the tracker>
+# (a name without a dot is accepted over plain http inside a container, because
+# the traffic never leaves this Docker host) and press "Check connection".
+#
+# With the Tailscale overlay the Postwache runs inside the `tailscale`
+# container's network; attach THAT service to `ev-link` instead:
+#
+#   services:
+#     tailscale:
+#       networks: [default, ev-link]
+services:
+  postwache:
+    networks:
+      - default
+      - ev-link
+
+networks:
+  ev-link:
+    name: ev-link
+    external: true

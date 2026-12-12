@@ -696,11 +696,74 @@ How it behaves:
   match is reported as an error on the card — never sent as wrong prices.
 - **Foreign text.** Mail and PDF are treated as data. Only the schema's fields
   (times, kWh, amounts, short ids) are taken from them.
+- **Empty lines are skipped, and counted.** A line with 0 kWh and 0 € (a session
+  that was started and never charged, a cancelled line, a line and its negative
+  twin that add up to nothing) carries nothing, and the tracker's import would
+  turn down the whole invoice for it. The reader leaves it out and the last
+  hand-over says how many there were. A line with an amount but no energy is
+  *not* skipped: that is money nobody can file under a charge, so it is
+  reported as an error.
+- **It runs by itself.** With the switch on and the dry run off, a run is
+  started every `alle_min` minutes (default 60, at least 15): invoices arrive
+  once a month, an hourly look costs one search per folder, and a new invoice
+  is on its way within the hour instead of waiting for you to click. A failure
+  heals by repeating — a stop (tracker unreachable, token refused) is asked
+  again at the next beat, a single unreadable invoice after a day. Nothing is
+  reported for that. Only what does *not* go away is: the same stop for six
+  hours in a row, or an invoice failing for three days, shows on the card and
+  in the read-only door (`GET /api/lesezugang/rechnungsziel`: counts and codes,
+  `dauerfehler` is `null` while everything heals), so a night report can carry
+  one line about it.
+- A rule can be kept on dry runs while the others go live
+  (`"nur_trocken": true` in `state/rechnungsziel.json`): useful for a layout you
+  have not seen the tracker's answers for yet.
 - The page shows the last hand-over (what was looked at, read, sent, already
-  there, failed) and, per provider and year, the number of invoices, sessions,
-  kWh and the sum — to compare against your tracker.
+  there, skipped, failed) and, per provider and year, the number of invoices,
+  sessions, kWh and the sum — to compare against your tracker.
 
-Invoice layouts are small, replaceable readers (`rechnung.py`). Which sender
+### Linking the two containers on one Docker host
+
+If the Postwache and the tracker run as containers on the same host, give them
+a network of their own instead of going through a published port or a tunnel.
+The network is created **once**, belongs to neither compose project, and is
+written into **both** compose files — that is what keeps it: a container joined
+to a network by hand (`docker network connect`) is back outside the next time
+it is recreated by an update.
+
+```bash
+docker network create --subnet 172.16.25.0/28 ev-link   # pick a free range
+# Postwache side: this repository's overlay
+echo 'COMPOSE_FILE=docker-compose.yml:docker-compose.ev-link.yml' >> .env
+docker compose up -d
+```
+
+and in the tracker's compose file the same network with an alias (the tracker
+ships an overlay for it, `docker-compose.postwache.yml`):
+
+```yaml
+services:
+  ev-charge-tracker:
+    networks:
+      evnet:                    # whatever it has already
+      ev-link:
+        aliases: [ev-tracker]
+networks:
+  ev-link:
+    name: ev-link
+    external: true
+```
+
+Then, on the card **EV tracker**, the address is `http://ev-tracker:<port>`
+(plain http is accepted for a name without a dot inside a container: the traffic
+never leaves the host) and *Check connection* turns green. Recreating either
+container keeps the link; a tracker on another machine is reached over HTTPS
+as before. Only containers you trust should share this network.
+
+Invoice layouts are small, replaceable readers (`rechnung.py`; three are
+included: a provider's monthly invoice with the single sessions, the invoice of
+a charge card issued by a car maker with net amounts, and an energy supplier's
+charge-card invoice with one record per session, idle fees and cancelled
+sessions). Which sender
 belongs to which provider and format is **your** configuration
 (`state/rechnungsziel.json`), not part of the program. Example:
 

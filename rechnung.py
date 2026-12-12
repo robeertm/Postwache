@@ -13,7 +13,7 @@ network: bytes (or text) in, a plain dict out. The mailbox side lives in
 Every invoice layout is one function in `LESER` that gets the PDF's text and
 answers a dict or `None` (not my layout). Which provider a sender is, and which
 reader belongs to it, is NOT in this file: it is the owner's private
-configuration (`state/rechnungsziel.json`, see `docs/rechnungsziel_muster.json`).
+configuration (`state/rechnungsziel.json`, an example is in the README).
 Adding a layout = one function and one entry in `LESER`; nothing else moves.
 
   · `betreiber_pdf`  one monthly invoice per provider with a table of single
@@ -23,6 +23,17 @@ Adding a layout = one function and one entry in `LESER`; nothing else moves.
                      overview of the sessions with NET amounts (UTC time on the
                      newer layout), the VAT rate in the totals, an optional
                      monthly base fee with vouchers set against it.
+  · `versorger_pdf`  the charge-card invoice of an energy supplier: a letter, a
+                     table of positions, then a connection record per charging
+                     point with one record per session (energy, idle fee). All
+                     amounts GROSS, local times. A session that was cancelled
+                     comes with a negative twin; together they are nothing and
+                     are skipped and counted.
+
+🔑 EMPTY LINES ARE SKIPPED, NOT SENT (`leerposten_trennen`)
+A line with 0 kWh and 0 € carries nothing and the tracker's import refuses a
+whole invoice for it; it is left out and counted. A line with an amount but no
+energy is an error (`posten_ohne_energie`), never a guess.
 
 🔴 A READER THAT IS NOT SURE SAYS SO, IT NEVER GUESSES
 After reading, every document is checked against the invoice's own totals: the
@@ -423,8 +434,124 @@ def karte_pdf(text: str) -> dict | None:
     return doc
 
 
-# The registry. Order matters only for detection; both layouts are distinct.
-LESER = {"betreiber_pdf": betreiber_pdf, "karte_pdf": karte_pdf}
+# ── Layout 3: an energy supplier's charge-card invoice, one record per session ──
+# A short letter, a table of positions, then a "connection record": per charging
+# point a line with id, type (AC/DC), address and authorisation, below it the
+# session id and the meter, below that the billed rows (energy, idle fee).
+# Every amount on it is GROSS, times are local.
+_C_NR = re.compile(r"Rechnungsnummer\s*\(RE\)\s*:\s*([A-Z0-9][A-Z0-9-]{3,30})")
+_C_DATUM = re.compile(r"(?<![\w(])Datum:\s+(\d{2}\.\d{2}\.\d{4})")
+_C_ZEIT = re.compile(r"Zeitraum von:\s+(\d{2}\.\d{2}\.\d{4})\s+bis:\s+(\d{2}\.\d{2}\.\d{4})")
+_C_SUMME = re.compile(r"^\s*Rechnungsbetrag\s*\(Brutto\)\s+(-?[\d.]*\d,\d+)\s*EUR\s*$", re.M)
+_C_EVSE = re.compile(r"^\s*([A-Z]{2}\*[A-Za-z0-9*]{2,40}?)\s+(AC|DC)\s+(.*)$")
+_C_ID = re.compile(r"^\s*(\d{6,14})(?:\s{2,}(.*))?\s*$")
+_C_ZEILE = re.compile(
+    r"^\s*([A-Za-zäöüÄÖÜß]+)\s+(\d{2}\.\d{2}\.\d{4})\s+(\d{2}:\d{2})\s*-\s*(\d{2}\.\d{2}\.\d{4})\s+(\d{2}:\d{2})\s+"
+    r"(-?[\d.]*\d(?:,\d+)?)\s+(kWh|Minuten|Min\.?|Stunden|Std\.?)\s+(-?[\d.,]*\d)\s*ct\s+(\d+)\s*%\s+"
+    r"(-?[\d.]*\d,\d+)\s*€\s*$")
+_C_METER = re.compile(r"\d[\d.]*,\d{3}\s*kWh\s*-\s*\d[\d.]*,\d{3}\s*kWh")
+
+
+def versorger_pdf(text: str) -> dict | None:
+    if "Einzelverbindungsnachweis" not in text or "Rechnungsnummer(RE)" not in text.replace(" (RE)", "(RE)"):
+        return None
+    n = _C_NR.search(text)
+    if not n:
+        raise RechnungsFehler("keine_nummer")
+    z = _C_ZEIT.search(text)
+    if not z:
+        raise RechnungsFehler("kein_zeitraum")
+    von, bis = _d(z.group(1)), _d(z.group(2))
+    dat = _C_DATUM.search(text)
+    rdatum = _d(dat.group(1)).isoformat() if dat else ""
+    sm = _C_SUMME.search(text)
+    if not sm:
+        raise RechnungsFehler("summen_fehlen")
+    brutto = _zahl(sm.group(1))
+
+    # The connection record: sessions (by id), each with its billed rows.
+    nachweis = text.partition("Einzelverbindungsnachweis")[2]
+    sitzungen: list = []          # in order of appearance
+    evse, art, ort, aktuell = "", "", "", None
+    for zl in nachweis.splitlines():
+        m = _C_EVSE.match(zl)
+        if m:
+            evse, art = m.group(1), m.group(2)
+            teile = re.split(r"\s{2,}", m.group(3).strip())
+            ort, aktuell = (teile[0] if teile else ""), None
+            continue
+        m = _C_ID.match(zl)
+        if m:
+            aktuell = {"id": m.group(1), "evse": evse, "art": art, "ort": ort, "zeilen": []}
+            sitzungen.append(aktuell)
+            rest = (m.group(2) or "").strip()
+            erste = re.split(r"\s{2,}", rest)[0] if rest else ""
+            # The address may wrap onto this line („..., DE-16356“ / „Ahrensfelde“).
+            if erste and not _C_METER.search(erste) and re.fullmatch(r"[^\d,*][\w .'-]{1,40}", erste) \
+                    and not re.search(r"-App$|^RFID|^App", erste):
+                aktuell["ort"] = (ort + " " + erste).strip()
+            continue
+        m = _C_ZEILE.match(zl)
+        if m and aktuell is not None:
+            aktuell["zeilen"].append({"art": m.group(1), "von": (m.group(2), m.group(3)),
+                                      "bis": (m.group(4), m.group(5)), "menge": _zahl(m.group(6)),
+                                      "einheit": m.group(7), "ct": _zahl(m.group(8)),
+                                      "brutto": _zahl(m.group(10))})
+    items, uebersprungen = [], 0
+    for a in sitzungen:
+        energie = [r for r in a["zeilen"] if r["art"].lower() == "strombezug"]
+        stand = [r for r in a["zeilen"] if r["art"].lower() in ("standgebühr", "blockiergebühr")]
+        rest = [r for r in a["zeilen"] if r not in energie and r not in stand]
+        if rest:
+            raise RechnungsFehler("unbekannte_kostenart", rest[0]["art"][:30])
+        if not energie:
+            if stand:
+                raise RechnungsFehler("posten_ohne_energie", a["id"][:20])
+            continue
+        if any(r["einheit"] != "kWh" for r in energie):
+            raise RechnungsFehler("unbekannte_einheit", energie[0]["einheit"][:20])
+        kwh = sum(r["menge"] for r in energie)
+        preis = sum(r["brutto"] for r in energie)
+        # 🔑 A cancelled session comes as the line and its negative twin: together
+        #    they are nothing. Skipped and counted, never sent as two lines.
+        if abs(kwh) < 0.01 and abs(preis) < 0.005 and not stand:
+            uebersprungen += len(energie)
+            continue
+        if kwh <= 0 or preis < 0:
+            raise RechnungsFehler("posten_ohne_energie", a["id"][:20])
+        fee = sum(r["brutto"] for r in stand)
+        pos = [r for r in energie if r["menge"] > 0] or energie
+        start = _iso_lokal(*pos[0]["von"])
+        it = {"start": start, "kwh": _runden(kwh, 3), "price": _runden(preis + fee), "charge_type": a["art"],
+              "ref": a["id"][:64]}
+        ende = max((_iso_lokal(*r["bis"]) for r in pos), default="")
+        if ende:
+            it["end"] = ende
+        if fee > 0:
+            it["blocking_fee"] = _runden(fee)
+        if pos[0]["ct"] > 0:
+            it["unit_price"] = _runden(pos[0]["ct"] / 100.0, 4)
+        if re.fullmatch(r"[A-Za-z0-9*]{5,40}", a["evse"] or ""):
+            it["evse_id"] = a["evse"]
+        ort = " ".join((a["ort"] or "").split())[:120]
+        if ort:
+            it["location"] = ort
+        items.append(it)
+    # 🔴 The sessions (and idle fees) must be the invoice's own total.
+    summe = sum(i["price"] for i in items)
+    if abs(summe - brutto) > 0.02 + 0.01 * len(items):
+        raise RechnungsFehler("summe_passt_nicht", "%.2f gegen %.2f" % (summe, brutto))
+    doc = {"schema_version": SCHEMA_VERSION, "nummer": n.group(1),
+           "invoice": {"date": rdatum, "period": {"from": von.isoformat(), "to": bis.isoformat()},
+                       "currency": "EUR", "total": _runden(max(brutto, 0.0))},
+           "items": items}
+    if uebersprungen:
+        doc["leer"] = uebersprungen          # counted with the empty lines by dokument()
+    return doc
+
+
+# The registry. Order matters only for detection; the layouts are distinct.
+LESER = {"betreiber_pdf": betreiber_pdf, "karte_pdf": karte_pdf, "versorger_pdf": versorger_pdf}
 
 
 def lesen(text: str, leser: str = "", anbieter: str = "") -> dict:
@@ -450,15 +577,42 @@ def dokument(doc: dict, anbieter: str, leser: str = "") -> dict:
     anbieter = " ".join((anbieter or "").split())[:64]
     if not anbieter:
         raise RechnungsFehler("kein_anbieter")
-    if len(doc["items"]) > POSTEN_MAX:
-        raise RechnungsFehler("zu_viele_posten", str(len(doc["items"])))
+    posten, leer = leerposten_trennen(doc["items"])
+    leer += int(doc.get("leer") or 0)
+    if len(posten) > POSTEN_MAX:
+        raise RechnungsFehler("zu_viele_posten", str(len(posten)))
     inv = {k: v for k, v in doc["invoice"].items() if v not in ("", None)}
     inv["number_sha256"] = nummer_hash(doc["nummer"])
     out = {"schema_version": SCHEMA_VERSION, "provider": anbieter, "invoice": inv,
-           "items": doc["items"]}
+           "items": posten}
     if doc.get("base_fee"):
         out["base_fee"] = doc["base_fee"]
+    if leer:
+        # 🔑 Not part of the schema: the sender counts it and `_post` leaves every
+        #    key that starts with an underscore at home.
+        out["_uebersprungen"] = leer
     return out
+
+
+def leerposten_trennen(items: list) -> tuple:
+    """(sessions to hand over, number of empty lines skipped).
+
+    An empty line (0 kWh AND 0 €: a session that was started and never charged,
+    a cancelled line) carries nothing; the tracker's import refuses a whole
+    invoice for it (`kwh` must be above 0). It is skipped here and counted, so
+    that the protocol can say how many there were. A line with no energy but an
+    amount is NOT empty: that is money nobody can file under a charge, and the
+    reader says so (`posten_ohne_energie`) instead of sending an invoice the
+    tracker would turn down."""
+    posten, leer = [], 0
+    for it in items:
+        if (it.get("kwh") or 0) > 0:
+            posten.append(it)
+        elif abs(it.get("price") or 0) < 0.005 and abs(it.get("kwh") or 0) < 0.0005:
+            leer += 1
+        else:
+            raise RechnungsFehler("posten_ohne_energie", str(it.get("start", ""))[:10])
+    return posten, leer
 
 
 def zaehlung(dok: dict) -> dict:

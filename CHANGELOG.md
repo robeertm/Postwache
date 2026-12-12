@@ -9,6 +9,17 @@ along the way rather than every single step.
 
 ## [Unreleased]
 
+## [5.36.0] - 2026-12-12
+
+### Added
+- A third invoice reader for an energy supplier's charge-card invoice (one record per session, gross amounts, idle fees, cancelled sessions that add up to nothing). Like the others it checks the sessions against the invoice's own total and reports an error instead of guessing.
+- `docker-compose.ev-link.yml`: an overlay that links the Postwache to an EV tracker on the same Docker host through a named network (`ev-link`). Written into both compose files, it survives recreation by the updater, a watcher or `docker compose up` — a hand-made connection does not. See the README.
+- A sender rule can be kept on dry runs (`"nur_trocken": true`) while the others send for real.
+- Lasting failures: the same stop for six hours (at least three runs), or an invoice that cannot be read for three days, shows on the EV tracker card and in the read-only door (`GET /api/lesezugang/rechnungsziel`: counts and codes only). Everything shorter heals by repeating and reports nothing.
+
+### Fixed
+- An invoice with an empty line (0 kWh and 0 €) was refused by the tracker as a whole. Such lines are now skipped, counted in the hand-over summary, and the rest goes through. A line with an amount but no energy is reported as an error instead.
+
 ## [5.35.0] - 2026-12-12
 
 ### Added

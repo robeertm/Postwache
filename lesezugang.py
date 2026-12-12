@@ -4,6 +4,8 @@
     GET /api/lesezugang/mails?tage=3&max=20&ungelesen=0&suche=<word>
     GET /api/lesezugang/mail?message_id=<id>          (one mail, with its text)
     GET /api/lesezugang/zustand?message_id=<id>&...   (read? gone? asked of the server now)
+    GET /api/lesezugang/rechnungsziel                 (how the invoice hand-over is doing: counts and
+                                                       codes only; `dauerfehler` only for what stays broken)
     Authorization: Bearer <token>
 
 And, behind a SECOND door with a key of its own, two actions for the same reader:

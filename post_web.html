@@ -1182,11 +1182,19 @@ function rzRegelZeile(r, i){
       <div style="flex:2 1 14rem">
         <select class="rz_les" aria-label="${esc(txt("rz.leser"))}">${leser("", txt("rz.leser_auto"))}
           ${leser("betreiber_pdf", txt("rz.leser_betreiber"))}
-          ${leser("karte_pdf", txt("rz.leser_karte"))}</select></div>
+          ${leser("karte_pdf", txt("rz.leser_karte"))}
+          ${leser("versorger_pdf", txt("rz.leser_versorger"))}</select></div>
       <div style="flex:0 1 9.5rem">
         <input class="rz_fz" type="number" min="1" max="9999" value="${r.fahrzeug || ""}"
                placeholder="${esc(txt("rz.fahrzeug"))}" aria-label="${esc(txt("rz.fahrzeug"))}"></div>
     </div>`;
+}
+
+/* A code of the run (a hard stop) or of one invoice, as words; unknown = "other". */
+const RZ_LAUF_CODES = ["token_abgelehnt","nicht_erreichbar","import_aus","zu_viele","einrichtung","postfach"];
+const RZ_RECHNUNG_CODES = ["pdf_unlesbar","format_unbekannt","summe_passt_nicht","anhang_leer","ordner_fehlt","posten_ohne_energie","unbekannte_kostenart"];
+function rzCodeText(c){
+  return txt(RZ_LAUF_CODES.includes(c) ? "rz.e." + c : "rz.f." + (RZ_RECHNUNG_CODES.includes(c) ? c : "sonst"));
 }
 
 function rzLaufZeile(l){
@@ -1195,7 +1203,7 @@ function rzLaufZeile(l){
   const art = txt(l.art === "ruecklick" ? "rz.art_ruecklick" : "rz.art_neu");
   const modus = txt(l.trocken ? "rz.modus_trocken" : "rz.modus_echt");
   const fehler = Object.entries(l.fehlerarten || {})
-    .map(([c, n]) => `${esc(txt("rz.f." + (["pdf_unlesbar","format_unbekannt","summe_passt_nicht","anhang_leer","ordner_fehlt"].includes(c) ? c : "sonst")))} ×${n}`).join(", ");
+    .map(([c, n]) => `${esc(txt("rz.f." + (RZ_RECHNUNG_CODES.includes(c) ? c : "sonst")))} ×${n}`).join(", ");
   const gut = l.ok && !(l.fehler || 0);
   return `<span class="chip ${gut ? "ok" : (l.ok ? "warnung" : "kritisch")}">${txt(gut ? "rz.lauf_gut" : "rz.lauf_schief")}</span>
     ${esc(art)} · ${esc(modus)} · ${esc(alter)}<br>
@@ -1203,6 +1211,7 @@ function rzLaufZeile(l){
                              doppelt: l.doppelt || 0, fehler: l.fehler || 0})}
     ${l.unvollstaendig ? " · " + txt("rz.unvollstaendig") : ""}
     ${l.code && !l.ok ? "<br><b>" + esc(txt("rz.e." + l.code)) + "</b>" : ""}
+    ${l.uebersprungen ? "<br>" + txt("rz.lauf_leer", {n: l.uebersprungen}) : ""}
     ${fehler ? "<br>" + fehler : ""}`;
 }
 
@@ -1252,6 +1261,9 @@ function bauRechnungsziel(){
       <button onclick="rzLauf({ruecklick:true, trocken:true})">${txt("rz.ruecklick_trocken")}</button>
       <button onclick="rzLauf({})">${txt("rz.jetzt")}</button>
     </div>
+    ${d.dauerfehler ? `<div class="hinweis" style="color:var(--kritisch)">${txt("rz.dauerfehler", {
+        wann: herKurz((Date.now() - new Date(d.dauerfehler.seit).getTime()) / 1000),
+        was: Object.keys(d.dauerfehler.arten || {}).map(rzCodeText).join(", ")})}</div>` : ""}
     <div class="reihe"><div class="txt"><b>${txt("rz.stand")}</b><br>
       ${d.laeuft ? `<span class="chip info">${txt("rz.laeuft")}</span> ` : ""}${rzLaufZeile(d.lauf)}</div></div>
     ${pr.zeit ? `<div class="reihe"><div class="txt"><b>${txt("rz.pruefung")}</b><br>

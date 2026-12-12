@@ -129,7 +129,9 @@ def _regel_sauber(r) -> dict | None:
     is the provider name as the tracker should show it; `leser` pins a layout
     (empty = try all); `ordner` limits the folders (as shown on the page);
     `datei` is a pattern for the attachment's file name; `fahrzeug` is the
-    tracker's car id new charges belong to."""
+    tracker's car id new charges belong to; `nur_trocken` keeps THIS rule on dry
+    runs even when the setting is switched to real (a new layout is looked at
+    first, the others keep going)."""
     if not isinstance(r, dict):
         return None
     absender = str(r.get("absender") or "").strip()
@@ -148,6 +150,8 @@ def _regel_sauber(r) -> dict | None:
         return None
     raus = {"absender": absender.lower(), "anbieter": anbieter, "leser": leser,
             "ordner": ordner, "datei": datei}
+    if r.get("nur_trocken"):
+        raus["nur_trocken"] = True
     try:
         f = int(r.get("fahrzeug"))
         if 1 <= f <= 9999:
@@ -246,14 +250,15 @@ def speichern(d: dict) -> dict:
         if "regeln" in d:
             if not isinstance(d["regeln"], list):
                 return {"ok": False, "code": "regeln"}
-            # The page edits sender, provider, layout and car only; folders and
-            # the file-name pattern of a rule it knows by sender stay as they were.
+            # The page edits sender, provider, layout and car only; folders, the
+            # file-name pattern and the dry-run-only mark of a rule it knows by
+            # sender stay as they were.
             alt = {r["absender"]: r for r in k["regeln"]}
             neu = []
             for r in d["regeln"][:20]:
                 if isinstance(r, dict):
                     vorher = alt.get(str(r.get("absender") or "").strip().lower(), {})
-                    r = dict({n: vorher[n] for n in ("ordner", "datei") if n in vorher}, **r)
+                    r = dict({n: vorher[n] for n in ("ordner", "datei", "nur_trocken") if n in vorher}, **r)
                 neu.append(_regel_sauber(r))
             if any(x is None for x in neu):
                 return {"ok": False, "code": "regel"}
@@ -397,7 +402,9 @@ def finden(k, regel: dict, seit: datetime | None, fertig=None):
 def _post(basis: str, tok: str, dok: dict, trocken: bool) -> tuple:
     """(HTTP code, answer dict). Code 0 = no answer at all. The token goes into
     one header and nowhere else."""
-    koerper = dict(dok)
+    # 🔑 Keys that start with an underscore are the reader's notes for the
+    #    protocol (e.g. skipped empty lines): the schema has no place for them.
+    koerper = {n: v for n, v in dok.items() if not str(n).startswith("_")}
     if trocken:
         koerper["dry_run"] = True
     daten = json.dumps(koerper, ensure_ascii=False).encode("utf-8")
@@ -497,7 +504,7 @@ def durchlauf(art: str = "neu", trocken: bool | None = None, ohne_senden: bool =
     k = konfig()
     trocken = k["trockenlauf"] if trocken is None else bool(trocken)
     s = {"zeit": _jetzt(), "art": art, "trocken": trocken, "ok": True, "code": "",
-         "mails": 0, "gelesen": 0, "gesendet": 0, "doppelt": 0, "leer": 0, "fehler": 0,
+         "mails": 0, "gelesen": 0, "gesendet": 0, "doppelt": 0, "leer": 0, "uebersprungen": 0, "fehler": 0,
          "bekannt": 0, "unvollstaendig": False, "fehlerarten": {},
          "ergebnis": {}, "zaehl": {"accepted": 0, "changed": 0, "duplicate": 0, "unmatched": 0}}
     if not _LAUF_SCHLOSS.acquire(blocking=False):
@@ -578,17 +585,68 @@ def _durchlauf(k: dict, s: dict, art: str, trocken: bool, ohne_senden: bool, bud
     with _SCHLOSS:
         neu = alt if isinstance(alt, dict) else {}
         neu["lauf"], neu["gut"] = stand_neu, gut
+        if not ohne_senden:
+            neu["folge"], neu["dauerfehler"] = _dauerfehler(neu.get("folge"), heft, s)
         _schreiben(STAND, neu)
-    W.log("Rechnungsziel: Lauf %s%s: %d Anhaenge gelesen, %d gesendet, %d doppelt, %d Fehler"
-          % (art, " (trocken)" if trocken else "", s["gelesen"], s["gesendet"], s["doppelt"], s["fehler"]))
+    W.log("Rechnungsziel: Lauf %s%s: %d Anhaenge gelesen, %d gesendet, %d doppelt, %d leere Zeilen uebersprungen, %d Fehler"
+          % (art, " (trocken)" if trocken else "", s["gelesen"], s["gesendet"], s["doppelt"], s["uebersprungen"], s["fehler"]))
     return s
+
+
+# ── Self-healing, and the one case that is worth a note ───────────────────────
+# A failure heals itself by repeating: a hard stop (tracker not reachable, token
+# refused …) is asked again at the next beat; a single unreadable or refused
+# invoice is tried again after a day. Nobody is told about THAT. A note for the
+# night report is only for what does not go away: the same hard stop in every
+# run for DAUER_STUNDEN hours (and at least DAUER_LAEUFE runs), or an invoice
+# that has failed for DAUER_TAGE days.
+DAUER_STUNDEN = 6
+DAUER_LAEUFE = 3
+DAUER_TAGE = 3
+KEIN_FEHLER = ("laeuft_schon", "keine_regeln", "keine_adresse", "kein_token", "kein_waechter")
+
+
+def _alter_h(iso: str) -> float:
+    try:
+        return (datetime.now().astimezone() - datetime.fromisoformat(iso)).total_seconds() / 3600.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _dauerfehler(folge, heft: dict, s: dict) -> tuple:
+    """(new `folge`, `dauerfehler` or None) after one run.
+
+    `folge` counts how often in a row the run stopped with the same code and
+    since when. `dauerfehler` = {"seit", "arten": {code: number}, "tage"}."""
+    folge = folge if isinstance(folge, dict) else {}
+    code = "" if s.get("ok") else str(s.get("code") or "sonst")
+    if code in KEIN_FEHLER:
+        code = ""
+    if not code:
+        folge = {}
+    elif folge.get("code") == code:
+        folge = {"code": code, "seit": folge.get("seit") or s["zeit"], "n": int(folge.get("n") or 0) + 1}
+    else:
+        folge = {"code": code, "seit": s["zeit"], "n": 1}
+    arten, aelteste = {}, ""
+    if folge and folge["n"] >= DAUER_LAEUFE and _alter_h(folge["seit"]) >= DAUER_STUNDEN:
+        arten[folge["code"]] = folge["n"]
+        aelteste = folge["seit"]
+    for a in heft["anhaenge"].values():
+        if a.get("fehler") and _alter_h(a.get("erst") or "") >= DAUER_TAGE * 24:
+            arten[a["fehler"]] = arten.get(a["fehler"], 0) + 1
+            aelteste = min(aelteste or a["erst"], a["erst"])
+    if not arten:
+        return folge, None
+    return folge, {"seit": aelteste, "arten": arten, "tage": int(_alter_h(aelteste) // 24)}
 
 
 def anfang_zeit(t: float) -> str:
     return datetime.fromtimestamp(t).astimezone().isoformat(timespec="seconds")
 
 
-def _regel_lauf(kasten, regel, k, tok, heft, s, seit, trocken, ohne_senden, fertig, abbruch) -> None:
+def _regel_lauf(kasten, regel, k, tok, heft, s, seit, trocken_lauf, ohne_senden, fertig, abbruch) -> None:
+    trocken = trocken_lauf or bool(regel.get("nur_trocken"))
     _, fehlt = _ordner_der_regel(kasten, regel)
     if fehlt:
         s["fehlerarten"]["ordner_fehlt"] = s["fehlerarten"].get("ordner_fehlt", 0) + len(fehlt)
@@ -613,16 +671,19 @@ def _regel_lauf(kasten, regel, k, tok, heft, s, seit, trocken, ohne_senden, fert
         except R.RechnungsFehler as e:
             s["fehler"] += 1
             s["fehlerarten"][e.code] = s["fehlerarten"].get(e.code, 0) + 1
-            heft["anhaenge"][akey] = {"fehler": e.code, "t": time.time(), "zeit": _jetzt()}
+            heft["anhaenge"][akey] = {"fehler": e.code, "t": time.time(), "zeit": _jetzt(),
+                                      "erst": (alt or {}).get("erst") or _jetzt()}
             continue
         s["gelesen"] += 1
+        weg = int(dok.get("_uebersprungen") or 0)
+        s["uebersprungen"] += weg            # empty lines (0 kWh, 0 €) that were left out
         if regel.get("fahrzeug"):
             dok["vehicle_id"] = regel["fahrzeug"]
         schluessel = rechnungs_schluessel(regel["anbieter"], dok["invoice"]["number_sha256"])
         z = R.zaehlung(dok)
         eintrag = heft["rechnungen"].get(schluessel) or {}
         eintrag.update({"anbieter": regel["anbieter"], "jahr": z["jahr"], "posten": z["posten"],
-                        "summe": z["summe"], "kwh": z["kwh"], "gelesen": True,
+                        "summe": z["summe"], "kwh": z["kwh"], "gelesen": True, "leer_zeilen": weg,
                         "von": dok["invoice"]["period"]["from"], "zeit": _jetzt()})
         heft["rechnungen"][schluessel] = eintrag
         heft["anhaenge"][akey] = {"schluessel": schluessel, "zeit": _jetzt()}
@@ -658,7 +719,8 @@ def _regel_lauf(kasten, regel, k, tok, heft, s, seit, trocken, ohne_senden, fert
             s["fehler"] += 1
             grund = "tracker_%d" % code
             s["fehlerarten"][grund] = s["fehlerarten"].get(grund, 0) + 1
-            heft["anhaenge"][akey] = {"fehler": grund, "t": time.time(), "zeit": _jetzt()}
+            heft["anhaenge"][akey] = {"fehler": grund, "t": time.time(), "zeit": _jetzt(),
+                                      "erst": (alt or {}).get("erst") or _jetzt()}
         time.sleep(PAUSE)         # the tracker is a small program: one invoice at a time
 
 
@@ -708,7 +770,7 @@ def kurz() -> dict:
             "regeln": k["regeln"], "token_gesetzt": bool(token()),
             "pdf_werkzeug": R.pdf_werkzeug(), "laeuft": laeuft(),
             "lauf": s.get("lauf") or {}, "pruefung": s.get("pruefung") or {},
-            "zaehlung": zaehlung(), "pfad": PFAD,
+            "zaehlung": zaehlung(), "pfad": PFAD, "dauerfehler": s.get("dauerfehler"),
             "eingerichtet": bool(k["adresse"] and token() and k["regeln"])}
 
 
