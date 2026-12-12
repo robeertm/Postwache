@@ -89,6 +89,10 @@ try:
     import vertraut as VT            # since 5.30.0: trusted devices skip the door
 except Exception:
     VT = None
+try:
+    import rechnungsziel as RZ       # since 5.35.0: invoices of charging providers -> EV tracker
+except Exception:
+    RZ = None
 
 # The client is its own page: it needs the whole window, and the watchman page is
 # a dashboard with a maximum width. One file each, one job each.
@@ -339,6 +343,8 @@ def lage():
         # fetches itself every 30 s. Searching goes through /api/dokumente.
         "dokumente": lade(os.path.join(OUT, "dokumente.json"), {}),
         "docusort": ds_kurz(),
+        # 🔑 5.35.0: the EV-tracker target. The token never — only „set: yes/no".
+        "rechnungsziel": RZ.kurz() if RZ is not None else {},
         # 🔑 Always answerable, even when this image carries no Tailscale —
         #    the card then says so instead of the page breaking.
         "tailscale": ts_kurz(),
@@ -807,6 +813,35 @@ def tg_zugang_speichern(d: dict) -> dict:
     schreibe("telegram_zugang.json",
              {"TELEGRAM_BOT_TOKEN": tok, "TELEGRAM_CHAT_ID": chat}, 0o600)
     return {"ok": True, "text": txt("a.tg.gut", name=name)}
+
+
+# ── Target „EV tracker" (since 5.35.0) ───────────────────────────────────────
+def rz_speichern(d: dict) -> dict:
+    """Save address, token, switches and sender rules. 🔴 The token is typed in
+    here once and never comes back out: the page gets only „set"."""
+    if RZ is None:
+        return {"ok": False, "text": txt("a.kein_waechter")}
+    erg = RZ.speichern(d)
+    return {"ok": erg["ok"], "text": txt("a.rz." + erg["code"])}
+
+
+def rz_pruefen(_d=None) -> dict:
+    """The button „check connection": one dry run with an empty invoice."""
+    if RZ is None:
+        return {"ok": False, "text": txt("a.kein_waechter")}
+    erg = RZ.verbindung_pruefen()
+    return {"ok": erg["ok"], "text": txt("a.rz." + erg["code"])}
+
+
+def rz_lauf(d: dict) -> dict:
+    """Start a run now. `ruecklick` = everything the mailbox holds, `zaehlen` =
+    only read and count (the tracker is not contacted), `trocken` = dry run."""
+    if RZ is None:
+        return {"ok": False, "text": txt("a.kein_waechter")}
+    erg = RZ.anstossen("ruecklick" if d.get("ruecklick") else "neu",
+                       trocken=True if d.get("trocken") else None,
+                       ohne_senden=bool(d.get("zaehlen")))
+    return {"ok": bool(erg["gestartet"]), "text": txt("a.rz." + erg["code"])}
 
 
 # ── Aktionen ──────────────────────────────────────────────────────────────────
@@ -2367,6 +2402,9 @@ AKTIONEN = {
     "postfach": postfach_speichern,
     "postfach_entfernen": postfach_entfernen,
     "postfach_schalten": postfach_schalten,
+    "rechnungsziel": rz_speichern,
+    "rechnungsziel_pruefen": rz_pruefen,
+    "rechnungsziel_lauf": rz_lauf,
     "ki": ki_speichern,
     "ki_pruefen": ki_pruefen,
     "ki_suchen": ki_suchen,
@@ -3153,6 +3191,13 @@ def takt_faden(sekunden: int) -> None:
             try:
                 if KL is not None and getattr(KL, "SI", None) is not None:
                     KL.SI.anstossen()
+            except Exception:
+                pass
+            # 5.35.0: the invoice hand-over has its own clock (setting `alle_min`);
+            # here it is only asked whether a run is due — cheap when switched off.
+            try:
+                if RZ is not None:
+                    RZ.takt()
             except Exception:
                 pass
             # The gap measured from the END of the run, not the start: a run that

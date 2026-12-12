@@ -643,6 +643,84 @@ must ask you first. The sender is always the mailbox's own address, a recipient
 is never guessed (a reply goes to the original's reply address unless you name
 another), at most 20 recipients and 30 sends an hour.
 
+### What the list can and cannot see
+
+The list answers from the watchman's notebook — the mails the watchman has
+seen — inside a window: `tage` (1–14, with `suche` 1–365) and at most `max`
+(1–50) hits. Every answer carries `grenzen`: the window it searched, the cap it
+applied, how many fitted before the cap, and a sentence saying that *no hit is
+not the same as nothing there*. The 365-day ceiling stays on purpose: the
+notebook never reaches back before the watchman started, so a wider window
+would only look more complete than it is. To walk **everything** a sender or a
+folder holds, use the invoice hand-over below, which asks the server itself,
+page by page, with no date limit.
+
+## EV tracker integration
+
+The Postwache can pass the invoices of your charging providers on to an
+[EV Charge Tracker](https://github.com/robeertm/ev-charge-tracker): it finds the
+monthly invoice mails, reads the PDF, and sends each charging session to the
+tracker's invoice import (`POST /api/import/charging-invoice`, schema version 1,
+described in the tracker's `docs/charging-invoice-import.md`). The tracker then
+gives the matching charges their billed price, adds the ones it never saw, and
+lists anything uncertain for you to confirm.
+
+Set it up on the settings page, card **EV tracker**:
+
+1. In the tracker, *Settings → Invoice import → Create token*. Paste the
+   tracker's address and the token. The token is stored in a file of its own
+   (mode 0600), never shown again and never written to a log.
+2. Add one **sender rule** per provider: a part of the sender address, the name
+   the provider should have in the tracker, optionally the invoice format
+   (empty = detect) and the tracker's car id for new charges.
+3. **Check connection** sends an empty invoice as a dry run: nothing is stored.
+4. **Dry run** is on by default. *Review as dry run* walks every invoice the
+   mailbox holds and shows what the tracker *would* do; *Count all past
+   invoices* only reads and counts (the tracker is not contacted). Switch the
+   dry run off when the answers look right.
+
+How it behaves:
+
+- **Read-only.** The mailbox is opened on a separate connection that cannot
+  write; attachments are fetched with `BODY.PEEK`. Nothing is marked read,
+  moved, deleted or answered.
+- **No time window.** The first run is a review over *all* mail of the
+  sender, in every folder except trash, junk and drafts (or only the folders you
+  name), page by page. Later runs only ask for mail since the last good run.
+- **Safe to repeat.** An invoice is identified by provider and the SHA-256 of
+  its number; the number itself never leaves the Postwache. A dry run does not
+  count as done for real. The tracker also answers `duplicate` for an invoice it
+  has.
+- **Never guesses.** After reading, the sessions must add up to the invoice's
+  own totals. A layout nobody knows, an unreadable PDF or a sum that does not
+  match is reported as an error on the card — never sent as wrong prices.
+- **Foreign text.** Mail and PDF are treated as data. Only the schema's fields
+  (times, kWh, amounts, short ids) are taken from them.
+- The page shows the last hand-over (what was looked at, read, sent, already
+  there, failed) and, per provider and year, the number of invoices, sessions,
+  kWh and the sum — to compare against your tracker.
+
+Invoice layouts are small, replaceable readers (`rechnung.py`). Which sender
+belongs to which provider and format is **your** configuration
+(`state/rechnungsziel.json`), not part of the program. Example:
+
+```json
+{
+  "aktiv": true,
+  "adresse": "https://tracker.example.net",
+  "trockenlauf": true,
+  "alle_min": 60,
+  "regeln": [
+    {"absender": "billing.example.org", "anbieter": "Example Charge",
+     "leser": "", "ordner": ["Cars.Charging"], "datei": "rechnung|invoice", "fahrzeug": 1}
+  ]
+}
+```
+
+The image carries `pdftotext` (poppler-utils) for reading the PDFs; from the
+command line, `python3 /app/rechnungsziel.py stand|pruefen|zaehlen|ruecklick|lauf`
+works inside the container (`token` reads the token from standard input).
+
 ## Updating
 
 **It happens by itself.** Both the `docker-compose.yml` in this repository and

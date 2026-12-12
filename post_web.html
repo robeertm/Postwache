@@ -529,6 +529,8 @@ details summary{cursor:pointer;color:var(--leise);font-size:.86rem;padding:.2rem
 
     <div class="karte" id="dskarte"></div>
 
+    <div class="karte" id="rzkarte"></div>
+
     <div class="karte" id="kikarte">
       <h2>🧠 <span data-t="ki.titel"></span></h2>
       <div id="ki"></div>
@@ -1149,6 +1151,138 @@ async function dokGeben(schluessel, knopf){
 async function dokNachtragen(){
   melde(txt("dok.nachtrag_laeuft"));
   const r = await sende("dokumente_nachtragen", {frist: 60});
+  melde(r.text || "", r.ok);
+  hole();
+}
+
+/* ── Ziel „EV-Tracker“ (seit 5.35.0) ─────────────────────────────────────────── */
+function rzTippt(){
+  const k = $("#rzkarte");
+  if(!k) return false;
+  if(k.contains(document.activeElement)) return true;
+  /* Typed text must survive the redraw: the token above all, but also any field
+     — a rule row filled in and not yet saved — that differs from what was drawn. */
+  return [...k.querySelectorAll("input")].some(f => f.value !== f.defaultValue)
+      || [...k.querySelectorAll("select")].some(f => !f.selectedOptions[0] || !f.selectedOptions[0].defaultSelected);
+}
+
+function rzRegelZeile(r, i){
+  r = r || {};
+  const leser = (v, t) => `<option value="${v}" ${(r.leser || "") === v ? "selected" : ""}>${esc(t)}</option>`;
+  /* No label per row: the same four words four times over is noise (and the
+     layout check calls it a duplicate). The hint above names the columns; each
+     field carries its name as placeholder and for screen readers. */
+  return `<div class="feldpaar rz_regel" data-i="${i}">
+      <div style="flex:2 1 11rem">
+        <input class="rz_abs" value="${esc(r.absender || "")}" placeholder="${esc(txt("rz.absender"))}"
+               aria-label="${esc(txt("rz.absender"))}" autocomplete="off"></div>
+      <div style="flex:2 1 11rem">
+        <input class="rz_anb" value="${esc(r.anbieter || "")}" placeholder="${esc(txt("rz.anbieter"))}"
+               aria-label="${esc(txt("rz.anbieter"))}" autocomplete="off"></div>
+      <div style="flex:2 1 14rem">
+        <select class="rz_les" aria-label="${esc(txt("rz.leser"))}">${leser("", txt("rz.leser_auto"))}
+          ${leser("betreiber_pdf", txt("rz.leser_betreiber"))}
+          ${leser("karte_pdf", txt("rz.leser_karte"))}</select></div>
+      <div style="flex:0 1 9.5rem">
+        <input class="rz_fz" type="number" min="1" max="9999" value="${r.fahrzeug || ""}"
+               placeholder="${esc(txt("rz.fahrzeug"))}" aria-label="${esc(txt("rz.fahrzeug"))}"></div>
+    </div>`;
+}
+
+function rzLaufZeile(l){
+  if(!l || !l.zeit) return `<span class="leise">${txt("rz.noch_nie")}</span>`;
+  const alter = herKurz((Date.now() - new Date(l.zeit).getTime()) / 1000);
+  const art = txt(l.art === "ruecklick" ? "rz.art_ruecklick" : "rz.art_neu");
+  const modus = txt(l.trocken ? "rz.modus_trocken" : "rz.modus_echt");
+  const fehler = Object.entries(l.fehlerarten || {})
+    .map(([c, n]) => `${esc(txt("rz.f." + (["pdf_unlesbar","format_unbekannt","summe_passt_nicht","anhang_leer","ordner_fehlt"].includes(c) ? c : "sonst")))} ×${n}`).join(", ");
+  const gut = l.ok && !(l.fehler || 0);
+  return `<span class="chip ${gut ? "ok" : (l.ok ? "warnung" : "kritisch")}">${txt(gut ? "rz.lauf_gut" : "rz.lauf_schief")}</span>
+    ${esc(art)} · ${esc(modus)} · ${esc(alter)}<br>
+    ${txt("rz.lauf_zahlen", {anhaenge: l.mails || 0, gelesen: l.gelesen || 0, gesendet: l.gesendet || 0,
+                             doppelt: l.doppelt || 0, fehler: l.fehler || 0})}
+    ${l.unvollstaendig ? " · " + txt("rz.unvollstaendig") : ""}
+    ${l.code && !l.ok ? "<br><b>" + esc(txt("rz.e." + l.code)) + "</b>" : ""}
+    ${fehler ? "<br>" + fehler : ""}`;
+}
+
+function bauRechnungsziel(){
+  const d = L.rechnungsziel || {};
+  const regeln = (d.regeln || []).slice();
+  regeln.push({});                       /* one empty row: the way to add */
+  const z = d.zaehlung || {};
+  const zeilen = [];
+  Object.keys(z).sort().forEach(anb => Object.keys(z[anb]).sort().forEach(jahr => {
+    const e = z[anb][jahr];
+    zeilen.push(`<div class="reihe"><div class="txt" style="flex:0 0 auto;white-space:nowrap"><b>${esc(anb)}</b> · ${esc(jahr)}</div>
+      <div style="flex:1 1 auto;text-align:right">${txt("rz.zaehl_zeile", {r: e.rechnungen, p: e.posten, kwh: Number(e.kwh).toLocaleString(LANG, {maximumFractionDigits: 1}),
+                                      s: Number(e.summe).toLocaleString(LANG, {minimumFractionDigits: 2, maximumFractionDigits: 2})})}</div></div>`);
+  }));
+  const pr = d.pruefung || {};
+  return `<h2>${txt("rz.titel")}</h2>
+    <div class="hinweis">${txt("rz.hilfe")}</div>
+    ${d.pdf_werkzeug === false ? `<div class="hinweis" style="color:var(--warnung)">${txt("rz.werkzeug_fehlt")}</div>` : ""}
+    <div class="reihe">
+      <div class="txt"><b>${txt("rz.an")}</b>
+        <span>${d.eingerichtet ? txt("rz.an_ja") : txt("rz.an_nein")}</span></div>
+      <div class="knebel" role="switch" aria-checked="${!!d.aktiv}"
+           onclick="tu('rechnungsziel', {aktiv: ${!d.aktiv}})"></div>
+    </div>
+    <div class="reihe">
+      <div class="txt"><b>${txt("rz.trocken")}</b>
+        <span>${txt("rz.trocken_hilfe")}</span></div>
+      <div class="knebel" role="switch" aria-checked="${!!d.trockenlauf}"
+           onclick="tu('rechnungsziel', {trockenlauf: ${!d.trockenlauf}})"></div>
+    </div>
+    <div class="feldpaar">
+      <div style="flex:3 1 22rem"><label for="rz_adresse">${txt("rz.adresse")}</label>
+        <input id="rz_adresse" value="${esc(d.adresse || "")}" autocomplete="off"
+               placeholder="https://tracker.example.ts.net"></div>
+      <div style="flex:2 1 14rem"><label for="rz_token">${txt("rz.token")} ${d.token_gesetzt
+              ? '<span class="chip ok" style="padding:0 .4rem;font-size:.7rem">' + txt("allg.hinterlegt_kurz") + '</span>' : ""}</label>
+        <input id="rz_token" type="password" autocomplete="new-password"
+               placeholder="${d.token_gesetzt ? txt("allg.unveraendert") : ""}"></div>
+    </div>
+    <div class="hinweis" style="margin-top:.6rem">${txt("rz.regeln_hilfe")}</div>
+    <div id="rz_regeln" data-layout-ok="rule rows: every row has the same format choice, by design">${regeln.map(rzRegelZeile).join("")}</div>
+    <div class="knopfreihe">
+      <button class="haupt" onclick="rzSpeichern()">${txt("allg.speichern")}</button>
+      <button onclick="rzPruefen()">${txt("rz.pruefen")}</button>
+      <button onclick="rzLauf({zaehlen:true, ruecklick:true})">${txt("rz.zaehlen")}</button>
+      <button onclick="rzLauf({ruecklick:true, trocken:true})">${txt("rz.ruecklick_trocken")}</button>
+      <button onclick="rzLauf({})">${txt("rz.jetzt")}</button>
+    </div>
+    <div class="reihe"><div class="txt"><b>${txt("rz.stand")}</b><br>
+      ${d.laeuft ? `<span class="chip info">${txt("rz.laeuft")}</span> ` : ""}${rzLaufZeile(d.lauf)}</div></div>
+    ${pr.zeit ? `<div class="reihe"><div class="txt"><b>${txt("rz.pruefung")}</b><br>
+      <span class="chip ${pr.ok ? "ok" : "kritisch"}">${esc(txt("rz.e." + (pr.code || "sonst")))}</span>
+      ${herKurz((Date.now() - new Date(pr.zeit).getTime()) / 1000)}</div></div>` : ""}
+    ${zeilen.length ? `<h3 style="margin:.8rem 0 .2rem">${txt("rz.zaehlung")}</h3>${zeilen.join("")}` : ""}`;
+}
+
+async function rzSpeichern(){
+  const regeln = [...document.querySelectorAll("#rz_regeln .rz_regel")].map(z => ({
+    absender: z.querySelector(".rz_abs").value.trim(), anbieter: z.querySelector(".rz_anb").value.trim(),
+    leser: z.querySelector(".rz_les").value, fahrzeug: z.querySelector(".rz_fz").value
+  })).filter(r => r.absender || r.anbieter);
+  const daten = {adresse: $("#rz_adresse").value, regeln: regeln};
+  if($("#rz_token").value) daten.token = $("#rz_token").value;
+  const r = await sende("rechnungsziel", daten);
+  melde(r.text || "", r.ok);
+  /* 🔴 The token field is emptied either way: it must not sit in the page. */
+  $("#rz_token").value = "";
+  hole();
+}
+
+async function rzPruefen(){
+  melde(txt("rz.pruefe_gerade"));
+  const r = await sende("rechnungsziel_pruefen", {});
+  melde(r.text || "", r.ok);
+  hole();
+}
+
+async function rzLauf(d){
+  const r = await sende("rechnungsziel_lauf", d);
   melde(r.text || "", r.ok);
   hole();
 }
@@ -2442,6 +2576,7 @@ async function hole(){
        would otherwise wipe every search away again — the same trap as with the
        setup form on 2026-09-11. */
     if(!dsTippt()) male("#dskarte", [L.docusort], bauDocuSort);
+    if(!rzTippt()) male("#rzkarte", [L.rechnungsziel], bauRechnungsziel);
     if(!tsTippt()) male("#tskarte", [L.tailscale], bauTailscale);
     male("#updatekarte", [L.update], bauUpdate);
     male("#ablage", [L.ablage], bauAblage);

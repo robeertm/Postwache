@@ -9,6 +9,18 @@ along the way rather than every single step.
 
 ## [Unreleased]
 
+## [5.35.0] - 2026-12-12
+
+### Added
+- Settings: a card **EV tracker**. The Postwache finds the monthly invoice mails of your charging providers, reads the PDF with a replaceable reader per invoice layout (two included: a monthly invoice with single sessions, and a car maker's charge card with net amounts), and sends each session to an EV tracker's invoice import (schema version 1). Address, token (own 0600 file, never shown), sender rules, a *Check connection* button, the status of the last hand-over and a count of invoices, sessions, kWh and sum per provider and year.
+- Dry run by default: the tracker only says what it would do and stores nothing; a dry run never counts as done for real. Repeating is harmless — an invoice is identified by the provider and the SHA-256 of its number (the number itself is never sent), and the tracker answers `duplicate` for one it has.
+- Walk without a time window: the first run goes through **all** mail of a sender in every folder except trash, junk and drafts, page by page; later runs ask only for mail since the last good run. Read-only throughout (separate connection, `BODY.PEEK`): nothing is marked read, moved or deleted.
+- A reader never guesses: the sessions must add up to the invoice's own totals, otherwise the invoice is reported as an error instead of being sent.
+- The image carries `pdftotext` (poppler-utils).
+
+### Changed
+- Read-only door: every list answer carries `grenzen` — the window searched, the cap applied, how many fitted before the cap, and a sentence that no hit is not the same as nothing there. The limits (14 days, 365 with a search word, 50 hits) are documented in the README.
+
 ## [5.34.2] - 2026-12-12
 
 - Maintenance release; no change visible to users.

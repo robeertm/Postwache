@@ -53,10 +53,18 @@ RUN set -eux; \
     rm -rf /var/lib/apt/lists/*; \
     tailscaled --version
 
+# 🔑 5.35.0: the invoice hand-over reads PDFs with `pdftotext` (poppler-utils) —
+# one small program, called with an argument list, never a shell. Without it the
+# page says so on the card instead of failing.
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils \
+ && rm -rf /var/lib/apt/lists/* \
+ && pdftotext -v
+
 WORKDIR /app
 COPY postwache.py post_web.py post_web.html VERSION ollama_einrichten.py umbau.py \
      umzug.py klient.py post_klient.html post_mobil.html tailscale_zugang.py \
-     lesezugang.py vertraut.py suchindex.py verlauf.py aktualisierung.py updater.sh /app/
+     lesezugang.py vertraut.py suchindex.py verlauf.py aktualisierung.py updater.sh \
+     rechnung.py rechnungsziel.py /app/
 # The language files belong to the program, not to the state. Without them the
 # page shows its keys instead of text — and nothing reports that.
 COPY locales /app/locales

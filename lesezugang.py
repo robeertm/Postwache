@@ -14,6 +14,15 @@ And, behind a SECOND door with a key of its own, two actions for the same reader
     POST /api/lesezugang/senden          {"art": "antwort"|"weiterleiten"|"neu",
     Authorization: Bearer <action token>  "message_id", "an", "kopie", "betreff", "text"}
 
+🔴 WHAT THE LIST CAN SEE — AND SAYS SO (since 5.35.0)
+
+The list answers from the watchman's notebook, inside a window: `tage` (1–14,
+with `suche` 1–365) and at most `max` (1–50) hits. Every answer carries
+`grenzen` — the window it looked at, the cap it applied, how many fitted before
+the cap and a sentence that says it: no hit is not „nothing there". For a
+complete walk through a folder or a sender, use the hand-over's own walk
+without a window (`rechnungsziel.py`).
+
 Made for a personal assistant or a dashboard that wants to say „three mails
 came in, one of them is a bill due on Friday" without being able to do anything
 else. What it gets per mail in the list: time, sender name and domain, subject,
@@ -22,7 +31,9 @@ most 300 characters, read or unread. Asked for ONE mail by its Message-ID, it
 also gets that mail's text as plain text (capped), the names and domains of its
 recipients, the one address a reply would go to, and (since 5.26.0) a `kopf`
 block worked out from the mail's RAW header (see below). Attachments and any
-way to change something are never behind the read door.
+way to change something are never behind the read door. (An attachment is read
+by the invoice hand-over of the Postwache itself, `rechnungsziel.py` — on its
+own read-only connection, never through this door.)
 
 🔑 THE HEADER BLOCK: WHO REALLY SENT IT (since 5.26.0)
 
@@ -508,6 +519,42 @@ def _index_treffer(pid: str, suche: str, grenze) -> set:
         return set()
 
 
+TAGE_MAX, TAGE_MAX_SUCHE, TREFFER_MAX = 14, 365, 50
+
+
+def _grenzen(tage: int, suche: bool, hoechstens: int, im_fenster: int, nach_filter: int, von) -> dict:
+    """What this answer could NOT see — said in the answer itself (5.35.0).
+
+    🔴 „Nothing found" and „nothing there" are different sentences. This list
+    comes from the watchman's notebook: only mails the watchman has seen, only
+    inside a window of days, at most `treffer_hoechstens` of them. A caller that
+    asks for „invoices" with the default window and gets one hit must not
+    conclude that one invoice exists (that is how a folder with 74 invoice mails
+    once looked like it held a single one). So every answer states the window it
+    looked at, the cap it applied and how many fitted before the cap.
+
+    Why 365 days stay the highest value of the search: the notebook is the fast
+    path (20 ms) for a spoken answer and never reaches back before the watchman
+    started — a wider window would only make the answer look more complete than
+    it is. Whoever needs EVERYTHING of a sender or a folder walks the mailbox
+    without a window (`rechnungsziel.py`: server-side SEARCH, page by page,
+    read-only)."""
+    hoechst = TAGE_MAX_SUCHE if suche else TAGE_MAX
+    return {
+        "gesucht_tage": tage,
+        "tage_hoechstens": hoechst,
+        "fenster_ab": von.isoformat(timespec="seconds"),
+        "treffer_gekappt_auf": hoechstens,
+        "treffer_hoechstens": TREFFER_MAX,
+        "treffer_im_fenster": im_fenster,
+        "gekappt": nach_filter > hoechstens,
+        "quelle": "watchman notebook",
+        "hinweis": ("Searched the watchman's notebook (mails it has seen) for the last %d days "
+                    "(at most %d), hits capped to %d (at most %d). No hit does not mean there is "
+                    "no older mail." % (tage, hoechst, hoechstens, TREFFER_MAX)),
+    }
+
+
 def mails(abfrage: dict) -> dict:
     """`abfrage` is what `urllib.parse.parse_qs` made of the query."""
     suche = ((abfrage.get("suche") or [""])[0] or "").strip()[:80]
@@ -596,7 +643,8 @@ def mails(abfrage: dict) -> dict:
     return {"ok": True, "fassung": _version(), "stand": datetime.now().astimezone().isoformat(timespec="seconds"),
             "tage": tage, "stand_alter_s": (None if None in alter else max(alter)) if alter else 0,
             "gesamt": gesamt, "anzahl": min(len(raus), hoechstens),
-            "gekuerzt": len(raus) > hoechstens, "mails": raus[:hoechstens]}
+            "gekuerzt": len(raus) > hoechstens, "mails": raus[:hoechstens],
+            "grenzen": _grenzen(tage, bool(suche), hoechstens, gesamt, len(raus), grenze)}
 
 
 # ── The one action: into the trash, and nothing more ─────────────────────────
