@@ -99,6 +99,12 @@ def stand_schreiben(**felder) -> None:
     d = stand_lesen()
     if felder.get("laeuft") and not d.get("laeuft"):
         felder.setdefault("begonnen", time.time())
+    for feld, k, p in (("text", "tk", "tp"), ("fehler", "fk", "fp")):
+        if feld in felder:
+            m = felder[feld]
+            felder[k] = getattr(m, "tk", "")
+            felder[p] = dict(getattr(m, "tp", {}))
+            felder[feld] = str(m)
     d.update(felder)
     d["zeit"] = time.strftime("%Y-%m-%dT%H:%M:%S")
     try:
@@ -189,24 +195,27 @@ def paar(von_id: str, nach_id: str):
     """
     faecher = {f["id"]: f for f in pw.postfaecher()}
     if not faecher:
-        return None, None, "Kein Postfach eingerichtet."
+        return None, None, pw.Meldung("z.st.kein_postfach", "Kein Postfach eingerichtet.")
     if len(faecher) < 2:
-        return None, None, ("Nur ein Postfach eingerichtet (%s). Ein Umzug "
-                            "braucht zwei — zweites Postfach in den "
-                            "Einstellungen anlegen." % ", ".join(faecher))
+        return None, None, pw.Meldung(
+            "z.st.nur_eins", "Nur ein Postfach eingerichtet ({ids}). Ein Umzug "
+            "braucht zwei — zweites Postfach in den Einstellungen anlegen.",
+            ids=", ".join(faecher))
     ids = list(faecher)
     a = faecher.get(str(von_id or "").strip())
     b = faecher.get(str(nach_id or "").strip())
     if not a:
-        return None, None, "Quelle %r gibt es nicht. Vorhanden: %s" % (von_id, ", ".join(ids))
+        return None, None, pw.Meldung("z.st.quelle_fehlt", "Quelle '{id}' gibt es nicht. Vorhanden: {ids}",
+                                      id=str(von_id), ids=", ".join(ids))
     if not b:
-        return None, None, "Ziel %r gibt es nicht. Vorhanden: %s" % (nach_id, ", ".join(ids))
+        return None, None, pw.Meldung("z.st.ziel_fehlt", "Ziel '{id}' gibt es nicht. Vorhanden: {ids}",
+                                      id=str(nach_id), ids=", ".join(ids))
     if a["id"] == b["id"]:
-        return None, None, "Quelle und Ziel sind dasselbe Postfach."
+        return None, None, pw.Meldung("z.st.selbes", "Quelle und Ziel sind dasselbe Postfach.")
     if a["adresse"].strip().lower() == b["adresse"].strip().lower():
-        return None, None, ("Quelle und Ziel haben dieselbe Adresse (%s) — das "
-                            "ist dasselbe Postfach unter zwei Kennungen."
-                            % a["adresse"])
+        return None, None, pw.Meldung(
+            "z.st.selbe_adresse", "Quelle und Ziel haben dieselbe Adresse ({adresse}) — das "
+            "ist dasselbe Postfach unter zwei Kennungen.", adresse=a["adresse"])
     return a, b, ""
 
 
@@ -347,7 +356,7 @@ def pruefen(von_id: str, nach_id: str) -> int:
         return 1
     stand_schreiben(schritt="pruefen", laeuft=True, fehler="", phase="verbinden",
                     von=a["id"], nach=b["id"],
-                    text="%s → %s" % (a["name"], b["name"]))
+                    text=pw.Meldung("z.st.von_nach", "{a} → {b}", a=a["name"], b=b["name"]))
     print("Quelle A: %s  (%s:%d)" % (a["name"], a["server"], a["port"]))
     print("Ziel   B: %s  (%s:%d)" % (b["name"], b["server"], b["port"]))
     lage = {"von": a["id"], "nach": b["id"]}
@@ -383,7 +392,8 @@ def pruefen(von_id: str, nach_id: str) -> int:
                         lage["b"]["schreibbar"] = False
                         print("     ⚠ NICHT beschreibbar: %s" % str(e)[:140])
         except Exception as e:
-            fehler = "%s nicht erreichbar: %s" % (marke.upper(), str(e)[:160])
+            fehler = pw.Meldung("z.st.nicht_erreichbar", "{seite} nicht erreichbar: {grund}",
+                                seite=marke.upper(), grund=str(e)[:160])
             print("\n⚠ " + fehler)
             stand_schreiben(schritt="pruefen", laeuft=False, fehler=fehler)
             return 1
@@ -392,8 +402,8 @@ def pruefen(von_id: str, nach_id: str) -> int:
               "Mail, deren Kennung dort schon liegt, wird uebersprungen."
               % lage["b"]["mails"])
     stand_schreiben(schritt="pruefen", laeuft=False, lage=lage, fehler="",
-                    text="A: %d Mails → B: %d Mails"
-                         % (lage["a"]["mails"], lage["b"]["mails"]))
+                    text=pw.Meldung("z.st.lage", "A: {a} Mails → B: {b} Mails",
+                                    a=lage["a"]["mails"], b=lage["b"]["mails"]))
     print("\nWeiter mit:  umzug.py plan --von=%s --nach=%s" % (a["id"], b["id"]))
     return 0
 
@@ -446,9 +456,11 @@ def inventar_a(a: dict, voll: bool = False) -> dict:
                     "tabu": zurueckbleiber(name),
                     "mails": mails,
                 }
-            stand_schreiben(fortschritt=i, text="%s (%d Mails)%s"
-                            % (name, len(ordner[name]["mails"]),
-                               " — unveraendert" if uebernommen else ""))
+            stand_schreiben(fortschritt=i, text=pw.Meldung(
+                                "z.st.ordner_unveraendert" if uebernommen else "z.st.ordner",
+                                "{name} ({n} Mails) — unverändert" if uebernommen
+                                else "{name} ({n} Mails)",
+                                name=name, n=len(ordner[name]["mails"])))
             print("   %-38s %6d Mails%s" % (name[:38], len(ordner[name]["mails"]),
                                             "  (unveraendert)" if uebernommen else ""))
         sonder = flaggen_karte(pf)
@@ -471,11 +483,11 @@ def plan(von_id: str, nach_id: str, grenze: int = 0, seit: str = "",
         return 1
     stand_schreiben(schritt="plan", laeuft=True, fehler="", von=a["id"],
                     nach=b["id"], phase="inventar",
-                    text="Inventar bei %s" % a["name"])
+                    text=pw.Meldung("z.st.inventar", "Inventar bei {name}", name=a["name"]))
     inv = inventar_a(a, voll=voll)
 
     # Where do the special folders belong at B? By the FLAG, not by the name.
-    stand_schreiben(phase="ziele", text="Sonderordner bei B werden erfragt")
+    stand_schreiben(phase="ziele", text=pw.Meldung("z.st.sonderordner", "Sonderordner bei B werden erfragt"))
     with U.verbindung(b, schreiben=False) as pfb:
         sonder_b = flaggen_karte(pfb)
         trenner_b = pfb.trenner
@@ -493,7 +505,7 @@ def plan(von_id: str, nach_id: str, grenze: int = 0, seit: str = "",
     for name, v in inv["ordner"].items():
         schluessel = "Posteingang (Umzug)" if name.upper() == "INBOX" else name
         lehr_ordner[schluessel] = v
-    stand_schreiben(phase="ableiten", text="Struktur wird aus den Inhalten abgeleitet")
+    stand_schreiben(phase="ableiten", text=pw.Meldung("z.st.ableiten", "Struktur wird aus den Inhalten abgeleitet"))
     abgeleitet = U.struktur_lernen({"ordner": lehr_ordner})
     print("aus den Inhalten abgeleitet: %d Absender-Domains" % len(abgeleitet))
 
@@ -569,7 +581,7 @@ def plan(von_id: str, nach_id: str, grenze: int = 0, seit: str = "",
                     bewegungen=len(bewegungen), zurueck=zurueck_bleibt,
                     ohne_kennung=ohne_kennung, abdruck=fp,
                     baum=sorted(nach_ziel.items(), key=lambda x: (-x[1], x[0])),
-                    text="%d Mails ziehen um" % len(bewegungen))
+                    text=pw.Meldung("z.st.ziehen_um", "{n} Mails ziehen um", n=len(bewegungen)))
     print("\nPlan: %s\nFingerabdruck: %s" % (datei, fp))
     print("Uebertragen mit:  umzug.py uebertragen --freigabe=%s [--grenze=N] [--trocken]" % fp)
     return 0
@@ -685,7 +697,8 @@ def uebertragen(freigabe: str, grenze: int = 0, trocken: bool = False) -> int:
     stand_schreiben(schritt="uebertragen", laeuft=True, fehler="", von=a["id"],
                     nach=b["id"], phase="bestand", fortschritt=0, gesamt=len(bew),
                     trocken=bool(trocken), uebertragen=0, schon_dort=0,
-                    text="%d Mails%s" % (len(bew), " (trocken)" if trocken else ""))
+                    text=pw.Meldung("z.st.mails_trocken" if trocken else "z.st.mails",
+                                    "{n} Mails (trocken)" if trocken else "{n} Mails", n=len(bew)))
     print("%d Mails%s  %s → %s"
           % (len(bew), "  [TROCKEN]" if trocken else "", a["name"], b["name"]))
 
@@ -709,9 +722,9 @@ def uebertragen(freigabe: str, grenze: int = 0, trocken: bool = False) -> int:
 
             # 🔑 What is already at B? Without this list a second run is a
             #    mailbox with everything twice.
-            stand_schreiben(phase="bestand", text="Bestand bei B wird gelesen")
+            stand_schreiben(phase="bestand", text=pw.Meldung("z.st.bestand_b_lesen", "Bestand bei B wird gelesen"))
             bestand = b_bestand(pfb, melden=lambda n: stand_schreiben(
-                text="Bestand bei B: %s" % n))
+                text=pw.Meldung("z.st.bestand_b_ordner", "Bestand bei B: {name}", name=n)))
             print("bei B liegen schon %d Mails mit Kennung" % len(bestand))
 
             stand_schreiben(phase="uebertragen")
@@ -783,7 +796,7 @@ def uebertragen(freigabe: str, grenze: int = 0, trocken: bool = False) -> int:
                     angelegt.append((mid, ziel_voll, satz))
                     stand_schreiben(fortschritt=getan + len(angelegt) + schon,
                                     uebertragen=getan + len(angelegt), schon_dort=schon,
-                                    text="%s → %s" % (quelle[:24], satz["ziel"][:24]))
+                                    text=pw.Meldung("z.st.von_nach", "{a} → {b}", a=quelle[:24], b=satz["ziel"][:24]))
 
                 # ── CHECK ─────────────────────────────────────
                 # 🔴 Only now does a mail count as arrived. The APPEND's return
@@ -828,7 +841,8 @@ def uebertragen(freigabe: str, grenze: int = 0, trocken: bool = False) -> int:
     stand_schreiben(schritt="uebertragen", laeuft=False, uebertragen=getan,
                     schon_dort=schon, unbestaetigt=len(unbestaetigt),
                     fehler_zahl=fehl, zu_gross=gross,
-                    text="%d uebertragen, %d lagen schon dort" % (getan, schon))
+                    text=pw.Meldung("z.st.fertig_uebertragen", "{getan} übertragen, {schon} lagen schon dort",
+                                    getan=getan, schon=schon))
     if not trocken:
         print("\nWeiter mit:  umzug.py abgleich --von=%s --nach=%s" % (a["id"], b["id"]))
     return 0
@@ -848,7 +862,7 @@ def abgleich(von_id: str, nach_id: str) -> int:
         stand_schreiben(schritt="abgleich", laeuft=False, fehler=fehler)
         return 1
     stand_schreiben(schritt="abgleich", laeuft=True, fehler="", von=a["id"],
-                    nach=b["id"], phase="lesen", text="Bestand bei A")
+                    nach=b["id"], phase="lesen", text=pw.Meldung("z.st.bestand_a", "Bestand bei A"))
     bei_a, ohne_kennung, a_ordner = {}, 0, {}
     with U.verbindung(a, schreiben=False) as pfa:
         flaggen_alle = U._list_mit_flags(pfa)
@@ -857,7 +871,7 @@ def abgleich(von_id: str, nach_id: str) -> int:
                 continue
             if zurueckbleiber(name):
                 continue
-            stand_schreiben(text="A: %s" % name)
+            stand_schreiben(text=pw.Meldung("z.st.a_ordner", "A: {name}", name=name))
             mids = mids_im_ordner(pfa, name)
             sig = U.ordner_signatur(pfa, name)
             anzahl = sig[1] if sig else len(mids)
@@ -865,9 +879,9 @@ def abgleich(von_id: str, nach_id: str) -> int:
             ohne_kennung += max(0, anzahl - len(mids))
             for mid in mids:
                 bei_a.setdefault(mid, name)
-    stand_schreiben(phase="lesen", text="Bestand bei B")
+    stand_schreiben(phase="lesen", text=pw.Meldung("z.st.bestand_b", "Bestand bei B"))
     with U.verbindung(b, schreiben=False) as pfb:
-        bei_b = b_bestand(pfb, melden=lambda n: stand_schreiben(text="B: %s" % n))
+        bei_b = b_bestand(pfb, melden=lambda n: stand_schreiben(text=pw.Meldung("z.st.b_ordner", "B: {name}", name=n)))
 
     fehlt = sorted(m for m in bei_a if m not in bei_b)
     da = len(bei_a) - len(fehlt)
@@ -894,7 +908,7 @@ def abgleich(von_id: str, nach_id: str) -> int:
                     a_mit_kennung=len(bei_a), a_ohne_kennung=ohne_kennung,
                     bei_b=da, fehlt=len(fehlt), b_gesamt=len(bei_b),
                     vollstaendig=(not fehlt),
-                    text="%d von %d bei B" % (da, len(bei_a)))
+                    text=pw.Meldung("z.st.von_bei_b", "{da} von {gesamt} bei B", da=da, gesamt=len(bei_a)))
     return 0
 
 
@@ -910,7 +924,7 @@ def loeschliste(a: dict, b: dict):
        here — it never passed lock 1.
     """
     with U.verbindung(b, schreiben=False) as pfb:
-        bei_b = b_bestand(pfb, melden=lambda n: stand_schreiben(text="B: %s" % n))
+        bei_b = b_bestand(pfb, melden=lambda n: stand_schreiben(text=pw.Meldung("z.st.b_ordner", "B: {name}", name=n)))
     gruende = {"bei B bestaetigt": 0, "nicht bei B": 0,
                "ohne Message-Id": 0, "Nummernkreis geaendert": 0,
                "UID traegt andere Mail": 0}
@@ -922,7 +936,7 @@ def loeschliste(a: dict, b: dict):
                 continue
             if zurueckbleiber(name):
                 continue
-            stand_schreiben(text="A: %s" % name)
+            stand_schreiben(text=pw.Meldung("z.st.a_ordner", "A: {name}", name=name))
             sig = U.ordner_signatur(pfa, name)
             mids = mids_im_ordner(pfa, name)          # {mid: uid} — HEUTE gelesen
             anzahl = sig[1] if sig else len(mids)
@@ -948,7 +962,7 @@ def quelle_leeren(von_id: str, nach_id: str, freigabe: str = "",
         return 1
     stand_schreiben(schritt="leeren", laeuft=True, fehler="", von=a["id"],
                     nach=b["id"], phase="pruefen", scharf=bool(scharf),
-                    text="Loeschliste wird geprueft")
+                    text=pw.Meldung("z.st.loeschliste", "Löschliste wird geprüft"))
     weg, gruende = loeschliste(a, b)
     anzahl = sum(len(v["uids"]) for v in weg.values())
 
@@ -973,7 +987,7 @@ def quelle_leeren(von_id: str, nach_id: str, freigabe: str = "",
               "--freigabe=%s --scharf" % (a["id"], b["id"], abdruck))
         stand_schreiben(schritt="leeren", laeuft=False, trocken=True,
                         abdruck=abdruck, weg=anzahl, gruende=gruende,
-                        text="%d Mails duerften weg (trocken)" % anzahl)
+                        text=pw.Meldung("z.st.duerften_weg", "{n} Mails dürften weg (trocken)", n=anzahl))
         return 0
     if freigabe != abdruck:
         print("\nFreigabe passt nicht zur Liste.\n  Liste hat: %s\n  angegeben: %s"
@@ -981,7 +995,7 @@ def quelle_leeren(von_id: str, nach_id: str, freigabe: str = "",
         print("Die Liste wurde gerade neu gelesen — bei B hat sich etwas "
               "geaendert. Noch einmal trocken ansehen, dann freigeben.")
         stand_schreiben(schritt="leeren", laeuft=False,
-                        fehler="Freigabe passt nicht zur Liste")
+                        fehler=pw.Meldung("z.st.freigabe_passt_nicht", "Freigabe passt nicht zur Liste"))
         return 1
 
     stand_schreiben(phase="loeschen", fortschritt=0, gesamt=anzahl)
@@ -1016,7 +1030,8 @@ def quelle_leeren(von_id: str, nach_id: str, freigabe: str = "",
                 pfa.m.expunge()
             getan += len(sicher)
             print("   %-34s %5d weg" % (name[:34], len(sicher)))
-            stand_schreiben(fortschritt=getan, text="%s: %d weg" % (name[:24], len(sicher)))
+            stand_schreiben(fortschritt=getan, text=pw.Meldung("z.st.ordner_weg", "{name}: {n} weg",
+                                                                 name=name[:24], n=len(sicher)))
             journal_schreiben([{"zeit": time.strftime("%Y-%m-%dT%H:%M:%S"),
                                 "von": a["id"], "nach": b["id"], "quelle": name,
                                 "geloescht": len(sicher), "wie": "bei A geleert"}])
@@ -1028,7 +1043,7 @@ def quelle_leeren(von_id: str, nach_id: str, freigabe: str = "",
           % (getan, uebersprungen))
     stand_schreiben(schritt="leeren", laeuft=False, trocken=False, geloescht=getan,
                     liegen=uebersprungen,
-                    text="%d bei A geloescht" % getan)
+                    text=pw.Meldung("z.st.geloescht", "{n} bei A gelöscht", n=getan))
     return 0
 
 

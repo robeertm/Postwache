@@ -439,6 +439,19 @@ _ZU_MELDEN: list = []
 
 
 # ── Grundlagen ────────────────────────────────────────────────────────────────
+class Meldung(str):
+    """German fallback text that also carries a locale key and plain values.
+
+    The status files hold ``text``/``tk``/``tp`` (and ``fehler``/``fk``/``fp``) so the
+    page can build the sentence in the chosen language and format the numbers itself.
+    """
+    def __new__(cls, tk: str, schablone: str, **p):
+        o = super().__new__(cls, schablone.format(**p))
+        o.tk = tk
+        o.tp = p
+        return o
+
+
 def log_kappen() -> None:
     pfad = os.path.join(OUT, "postwache.log")
     try:

@@ -66,7 +66,7 @@ WELTEN["de"] = dict(
          "300 Mails als Ausgangslage eingeordnet — nichts gemeldet, nichts verschoben."),
     ],
     postfaecher=[("privat", "Privat", "post@beispielhaus.example", True),
-                 ("buero", "Buero", "buero@beispielhaus.example", False)],
+                 ("buero", "Büro", "buero@beispielhaus.example", False)],
     vorschlaege=[
         ("no-reply@quellwerk.example", "automatisch",
          "Immer derselbe Absender, immer dieselbe Betreffform — Maschinenpost.", 84),

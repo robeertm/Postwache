@@ -155,6 +155,7 @@ body.steht .wappen::after{animation:none;opacity:0}
 .plotkopf{display:flex;justify-content:space-between;align-items:baseline;
   gap:.6rem;margin:.9rem 0 .25rem}
 .plotkopf b{font-size:.9rem;font-weight:600}
+@media (max-width:520px){ .plotkopf{flex-direction:column;align-items:flex-start;gap:.1rem} .plotkopf b{white-space:normal} }
 .plotpaar{display:flex;gap:1rem;flex-wrap:wrap}
 .plotpaar > div{flex:1 1 16rem;min-width:0}
 .rang{display:flex;align-items:center;gap:.6rem;padding:.3rem 0}
@@ -751,6 +752,23 @@ function dauerKurz(sek){
 function zahl(n, stellen){
   if(n === null || n === undefined || n === "" || isNaN(Number(n))) return "–";
   return Number(n).toLocaleString(LANG, {maximumFractionDigits: stellen || 0});
+}
+/* Status texts of Umzug/Umbau: the server sends a locale key plus plain values
+   (tk/tp for the text, fk/fp for an error); the sentence is built here in the chosen
+   language and every number is formatted with zahl(). Old status files without a key
+   fall back to the German text. */
+function stTxt(s, feld){
+  const kk = feld === "fehler" ? "fk" : "tk", pp = feld === "fehler" ? "fp" : "tp";
+  const k = s[kk], p = s[pp] || {};
+  if(!k || T[k] === undefined) return s[feld] || "";
+  const w = {};
+  for(const n in p){
+    const v = p[n];
+    w[n] = (typeof v === "number") ? zahl(v)
+         : (n === "schritt" && T[k.charAt(0) + ".schritt." + v] !== undefined)
+           ? txt(k.charAt(0) + ".schritt." + v) : v;
+  }
+  return txt(k, w);
 }
 function datumVoll(iso){
   const d = new Date(String(iso || "") + "T12:00:00");
@@ -2039,7 +2057,7 @@ async function umbauLage(){
   const s = a.stand || {};
   U_ABDRUCK = a.abdruck || "";
   const zeilen = [];
-  zeilen.push(`<div class="zeile"><div class="wachs">${esc(s.text || txt("u.nie_gelaufen"))}</div></div>`);
+  zeilen.push(`<div class="zeile"><div class="wachs">${esc(stTxt(s, "text") || txt("u.nie_gelaufen"))}</div></div>`);
   if(s.laeuft){
     /* 🔴 Runtime AND the age of the last feedback. Without both, every long stage
        looks like a hanging service — learning the map takes over four minutes. */
@@ -2049,7 +2067,7 @@ async function umbauLage(){
     const anteil = s.gesamt ? Math.round((s.fortschritt || 0) * 100 / s.gesamt) : 0;
     let zeile = `<div class="zeile"><div class="wachs"><b>${txt("u.laeuft")}</b>`
       + (phaseText(s.phase) ? ` — ${esc(phaseText(s.phase))}` : "")
-      + (s.gesamt ? ` ${s.fortschritt || 0} / ${s.gesamt}` : "")
+      + (s.gesamt ? ` ${zahl(s.fortschritt || 0)} / ${zahl(s.gesamt)}` : "")
       + (seit ? ` · ${txt("u.seit", {dauer: seit})}` : "")
       + `</div>`;
     if(s.gesamt) zeile += `<div style="flex:0 0 8rem;height:.45rem;border-radius:.3rem;
@@ -2060,20 +2078,20 @@ async function umbauLage(){
     if(still > 120) zeilen.push(`<div class="zeile"><div class="wachs"
       style="color:var(--kritisch)">${txt("u.still", {dauer: dauerKurz(still)})}</div></div>`);
   }
-  if(s.fehler) zeilen.push(`<div class="zeile"><div class="wachs" style="color:var(--kritisch)">${esc(s.fehler)}</div></div>`);
+  if(s.fehler) zeilen.push(`<div class="zeile"><div class="wachs" style="color:var(--kritisch)">${esc(stTxt(s, "fehler"))}</div></div>`);
   /* 🔑 The MEASURED hit rate of the learned vocabulary belongs on the page, not
      only in the log. A classifier that does not name its rate is making a claim —
      and he wanted to be able to follow 100 % of it. */
   const w = s.wortschatz;
   if(w) zeilen.push(`<div class="zeile"><div class="wachs klein">`
     + `${txt("u.wortschatz", {kategorien: w.kategorien, woerter: zahl(w.woerter)})} · `
-    + `<b>${txt("u.wortschatz_quote", {treffer: w.treffer, abdeckung: w.abdeckung})}</b>`
+    + `<b>${txt("u.wortschatz_quote", {treffer: zahl(w.treffer), abdeckung: zahl(w.abdeckung)})}</b>`
     + `</div></div>`);
   zeilen.push(`<div class="zeile"><div class="wachs klein leise">`
-    + `${txt("u.inventar_da")}: ${a.inventar ? (s.mails || "✓") : "—"}`
-    + ` · ${txt("u.plan_da")}: ${a.plan ? (s.bewegungen || "✓") : "—"}`
+    + `${txt("u.inventar_da")}: ${a.inventar ? (s.mails ? zahl(s.mails) : "✓") : "—"}`
+    + ` · ${txt("u.plan_da")}: ${a.plan ? (s.bewegungen ? zahl(s.bewegungen) : "✓") : "—"}`
     + (U_ABDRUCK ? ` · ${txt("u.abdruck")} <code>${esc(U_ABDRUCK)}</code>` : "")
-    + ` · ${txt("u.journal")}: ${a.journal || 0}`
+    + ` · ${txt("u.journal")}: ${zahl(a.journal || 0)}`
     + ` · ${txt("u.selbst")}: ${a.selbst_sortieren ? txt("allg.ja") : txt("allg.nein")}`
     + `</div></div>`);
   $("#u_stand").innerHTML = zeilen.join("");
@@ -2194,7 +2212,7 @@ async function umzugLage(){
   }
 
   const zeilen = [];
-  zeilen.push(`<div class="zeile"><div class="wachs">${esc(s.text || txt("z.nie_gelaufen"))}</div></div>`);
+  zeilen.push(`<div class="zeile"><div class="wachs">${esc(stTxt(s, "text") || txt("z.nie_gelaufen"))}</div></div>`);
   if(s.laeuft){
     const jetzt = Date.now() / 1000;
     const seit  = s.begonnen ? dauerKurz(jetzt - s.begonnen) : "";
@@ -2202,7 +2220,7 @@ async function umzugLage(){
     const anteil = s.gesamt ? Math.round((s.fortschritt || 0) * 100 / s.gesamt) : 0;
     let zeile = `<div class="zeile"><div class="wachs"><b>${txt("z.laeuft")}</b>`
       + (zPhaseText(s.phase) ? ` — ${esc(zPhaseText(s.phase))}` : "")
-      + (s.gesamt ? ` ${s.fortschritt || 0} / ${s.gesamt}` : "")
+      + (s.gesamt ? ` ${zahl(s.fortschritt || 0)} / ${zahl(s.gesamt)}` : "")
       + (seit ? ` · ${txt("z.seit", {dauer: seit})}` : "")
       + `</div>`;
     if(s.gesamt) zeile += `<div style="flex:0 0 8rem;height:.45rem;border-radius:.3rem;
@@ -2215,14 +2233,14 @@ async function umzugLage(){
       style="color:var(--kritisch)">${txt("z.still", {dauer: dauerKurz(still)})}</div></div>`);
   }
   if(s.fehler) zeilen.push(`<div class="zeile"><div class="wachs"
-    style="color:var(--kritisch)">${esc(s.fehler)}</div></div>`);
-  const teile = [`${txt("z.plan_da")}: ${a.plan ? (s.bewegungen || "✓") : "—"}`];
+    style="color:var(--kritisch)">${esc(stTxt(s, "fehler"))}</div></div>`);
+  const teile = [`${txt("z.plan_da")}: ${a.plan ? (s.bewegungen ? zahl(s.bewegungen) : "✓") : "—"}`];
   if(Z_ABDRUCK) teile.push(`${txt("z.abdruck")} <code>${esc(Z_ABDRUCK)}</code>`);
-  teile.push(`${txt("z.journal")}: ${a.journal || 0}`);
-  if(s.uebertragen) teile.push(`${s.uebertragen} ${txt("z.uebertragen_zahl")}`);
-  if(s.schon_dort)  teile.push(`${s.schon_dort} ${txt("z.schon_dort")}`);
-  if(s.fehlt)       teile.push(`${s.fehlt} ${txt("z.fehlt")}`);
-  if(s.ohne_kennung) teile.push(`${s.ohne_kennung} ${txt("z.ohne_kennung")}`);
+  teile.push(`${txt("z.journal")}: ${zahl(a.journal || 0)}`);
+  if(s.uebertragen) teile.push(`${zahl(s.uebertragen)} ${txt("z.uebertragen_zahl")}`);
+  if(s.schon_dort)  teile.push(`${zahl(s.schon_dort)} ${txt("z.schon_dort")}`);
+  if(s.fehlt)       teile.push(`${zahl(s.fehlt)} ${txt("z.fehlt")}`);
+  if(s.ohne_kennung) teile.push(`${zahl(s.ohne_kennung)} ${txt("z.ohne_kennung")}`);
   zeilen.push(`<div class="zeile"><div class="wachs klein leise">${teile.join(" · ")}</div></div>`);
   $("#z_stand").innerHTML = zeilen.join("");
   $("#z_scharf").disabled = !a.plan || !!s.laeuft;

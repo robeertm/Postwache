@@ -9,6 +9,12 @@ along the way rather than every single step.
 
 ## [Unreleased]
 
+## [5.36.2] - 2026-12-13
+
+### Fixed
+- Status messages of the move and restructure tools are now built on the page in the selected language, with locale-aware number formatting (they used to arrive as untranslated German text from the server).
+- The statistics card header stacks its label above the description on narrow phone screens.
+
 ## [5.36.1] - 2026-12-13
 
 ### Fixed

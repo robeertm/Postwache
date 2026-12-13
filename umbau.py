@@ -98,6 +98,12 @@ def stand_schreiben(**felder) -> None:
     #    hanging service. With „running for 3:20“, waiting is just waiting.
     if felder.get("laeuft") and not d.get("laeuft"):
         felder.setdefault("begonnen", time.time())
+    for feld, k, p in (("text", "tk", "tp"), ("fehler", "fk", "fp")):
+        if feld in felder:
+            m = felder[feld]
+            felder[k] = getattr(m, "tk", "")
+            felder[p] = dict(getattr(m, "tp", {}))
+            felder[feld] = str(m)
     d.update(felder)
     d["zeit"] = time.strftime("%Y-%m-%dT%H:%M:%S")
     try:
@@ -222,7 +228,7 @@ def inventar(nur: str = "", voll: bool = False) -> int:
         except Exception:
             alt = {}
     stand_schreiben(schritt="inventar", laeuft=True, fortschritt=0, gesamt=0,
-                    phase="lesen", text="Postfach wird gelesen", fehler="")
+                    phase="lesen", text=pw.Meldung("u.st.lesen", "Postfach wird gelesen"), fehler="")
     daten = {"gemessen": time.strftime("%Y-%m-%dT%H:%M:%S"), "ordner": {}}
     with verbindung(zug, schreiben=False) as pf:
         ordner = pf.ordner_liste()
@@ -253,14 +259,15 @@ def inventar(nur: str = "", voll: bool = False) -> int:
                   % (o, len(saetze), uidval, "  [tabu]" if tabu(o) else "",
                      "  [unveraendert]" if uebernommen else ""))
             stand_schreiben(phase="lesen", fortschritt=len(daten["ordner"]),
-                            gesamt=len(ordner), text="gelesen: %s" % o)
+                            gesamt=len(ordner), text=pw.Meldung("u.st.gelesen_ordner", "gelesen: {name}", name=o))
     ziel = out_pfad("inventar.json.gz")
     with gzip.open(ziel, "wt", encoding="utf-8") as f:
         json.dump(daten, f, ensure_ascii=False)
     gesamt = sum(len(v["mails"]) for v in daten["ordner"].values())
     stand_schreiben(schritt="inventar", laeuft=False, mails=gesamt,
                     ordner=len(daten["ordner"]),
-                    text="%d Mails aus %d Ordnern gelesen" % (gesamt, len(daten["ordner"])))
+                    text=pw.Meldung("u.st.gelesen", "{mails} Mails aus {ordner} Ordnern gelesen",
+                                    mails=gesamt, ordner=len(daten["ordner"])))
     print("\n%d Mails aus %d Ordnern in %.1f s  ->  %s (%.1f MB)"
           % (gesamt, len(daten["ordner"]), time.time() - t0, ziel,
              os.path.getsize(ziel) / 1e6))
@@ -1509,7 +1516,7 @@ def plan(grenze: int = 0) -> int:
     # Stage 2a: learn the vocabulary from his OWN folders. 🔑 Must stand BEFORE
     # `struktur_lernen` — that one asks it.
     stand_schreiben(schritt="plan", laeuft=True, phase="wortschatz",
-                    text="Wortschatz wird gelernt")
+                    text=pw.Meldung("u.st.wortschatz", "Wortschatz wird gelernt"))
     ws = wortschatz_lernen(inv)
     _WS_ZWISCHEN["ws"] = ws          # the cache has to know the new one
     pr = wortschatz_pruefen(inv, ws)
@@ -1521,7 +1528,7 @@ def plan(grenze: int = 0) -> int:
 
     # Stage 2b: derive what no rule matches from the content
     stand_schreiben(schritt="plan", laeuft=True, phase="ableiten",
-                    text="Struktur wird abgeleitet")
+                    text=pw.Meldung("u.st.ableiten", "Struktur wird abgeleitet"))
     abgeleitet = struktur_lernen(inv)
     print("aus den Inhalten abgeleitet: %d Absender-Domains" % len(abgeleitet))
 
@@ -1582,7 +1589,7 @@ def plan(grenze: int = 0) -> int:
                     unerkannt=sorted(
                         _zaehle_domains(unsortiert).items(),
                         key=lambda x: -x[1])[:40],
-                    text="%d Bewegungen geplant" % len(bewegungen))
+                    text=pw.Meldung("u.st.geplant", "{n} Bewegungen geplant", n=len(bewegungen)))
     print("\nPlan: %s\nFingerabdruck: %s" % (ziel_datei, fp))
     print("Anwenden mit:  umbau.py anwenden --freigabe=%s [--grenze=N]" % fp)
     return 0
@@ -1642,7 +1649,9 @@ def anwenden(freigabe: str, grenze: int = 0, trocken: bool = False) -> int:
     stand_schreiben(schritt="anwenden", laeuft=True, fortschritt=0,
                     gesamt=len(bew), trocken=bool(trocken), fehler="",
                     phase="verschieben",
-                    text="%d Bewegungen%s" % (len(bew), " (trocken)" if trocken else ""))
+                    text=pw.Meldung("u.st.bewegungen_trocken" if trocken else "u.st.bewegungen",
+                                    "{n} Bewegungen (trocken)" if trocken else "{n} Bewegungen",
+                                    n=len(bew)))
     print("%d Bewegungen%s%s" % (len(bew), "  [TROCKEN]" if trocken else "",
                                  "  (von %d)" % len(p["bewegungen"]) if grenze else ""))
 
@@ -1746,7 +1755,7 @@ def anwenden(freigabe: str, grenze: int = 0, trocken: bool = False) -> int:
                 if etwas_abgehakt:
                     pf.m.expunge()
                 print("   %-28s %5d bewegt" % (quelle, sum(len(g) for g in je_ziel.values())))
-                stand_schreiben(fortschritt=getan, text="fertig: %s" % quelle)
+                stand_schreiben(fortschritt=getan, text=pw.Meldung("u.st.fertig_ordner", "fertig: {name}", name=quelle))
             finally:
                 try:
                     pf.m.select("INBOX", readonly=False)
@@ -1758,8 +1767,10 @@ def anwenden(freigabe: str, grenze: int = 0, trocken: bool = False) -> int:
             print(ablage_erneuern(pf))
     stand_schreiben(schritt="anwenden", laeuft=False, fortschritt=getan,
                     uebersprungen=uebersprungen,
-                    text="%s: %d bewegt, %d uebersprungen"
-                         % ("Trockenlauf" if trocken else "fertig", getan, uebersprungen))
+                    text=pw.Meldung("u.st.bewegt_trocken" if trocken else "u.st.bewegt",
+                                    "Trockenlauf: {getan} bewegt, {uebersprungen} übersprungen" if trocken
+                                    else "fertig: {getan} bewegt, {uebersprungen} übersprungen",
+                                    getan=getan, uebersprungen=uebersprungen))
     print("\n%s: %d bewegt, %d uebersprungen"
           % ("TROCKEN" if trocken else "FERTIG", getan, uebersprungen))
     return 0
@@ -1777,7 +1788,7 @@ def zurueck(grenze: int = 0) -> int:
     if grenze:
         saetze = saetze[:grenze]
     stand_schreiben(schritt="zurueck", laeuft=True, fortschritt=0,
-                    gesamt=len(saetze), text="%d Bewegungen zuruecknehmen" % len(saetze))
+                    gesamt=len(saetze), text=pw.Meldung("u.st.zurueck", "{n} Bewegungen zurücknehmen", n=len(saetze)))
     print("%d Bewegungen zuruecknehmen" % len(saetze))
     zug = pw.zugang()
     getan = fehl = 0
@@ -1811,7 +1822,8 @@ def zurueck(grenze: int = 0) -> int:
         except Exception:
             pass
     stand_schreiben(schritt="zurueck", laeuft=False, fortschritt=getan,
-                    text="%d zurueckgeholt, %d nicht gefunden" % (getan, fehl))
+                    text=pw.Meldung("u.st.zurueck_fertig", "{getan} zurückgeholt, {fehl} nicht gefunden",
+                                    getan=getan, fehl=fehl))
     print("%d zurueck, %d nicht gefunden" % (getan, fehl))
     return 0
 
@@ -1844,8 +1856,8 @@ def verbindung(zug: dict, schreiben: bool, versuche: int = 3):
             wartezeit = 2 ** i
             print("Verbindung fehlgeschlagen (%d/%d): %s — noch einmal in %ds"
                   % (i, versuche, str(e)[:100], wartezeit))
-            stand_schreiben(text="Postfach nicht erreichbar, Versuch %d/%d"
-                                 % (i, versuche))
+            stand_schreiben(text=pw.Meldung("u.st.nicht_erreichbar", "Postfach nicht erreichbar, Versuch {i}/{von}",
+                                                     i=i, von=versuche))
             time.sleep(wartezeit)
     try:
         yield offen
@@ -1904,8 +1916,8 @@ def ablage_erneuern(pf=None) -> str:
             try:
                 def melden(i, n, name):
                     stand_schreiben(phase="lernen", fortschritt=i, gesamt=n,
-                                    text="Landkarte wird neu gelernt: %d/%d (%s)"
-                                         % (i, n, name))
+                                    text=pw.Meldung("u.st.landkarte_ordner", "Landkarte wird neu gelernt: {i}/{n} ({name})",
+                                                    i=i, n=n, name=name))
                 k = pw.ablage_lernen(pf, melden)
                 pw.save(pw.ABLAGE, k)
                 return "Landkarte neu gelernt: %d Ordner, %d Absender" % (
@@ -2038,7 +2050,7 @@ def ordner_raeumen(trocken: bool = True, auch_vorher_leere: bool = False) -> int
     weg, behalten = [], []
     stand_schreiben(schritt="ordner", laeuft=True, fortschritt=0, gesamt=0,
                     phase="pruefen", weg=[], behalten=[],
-                    text="leere Ordner werden gesucht", fehler="")
+                    text=pw.Meldung("u.st.leere_suchen", "leere Ordner werden gesucht"), fehler="")
     # His own targets, read ONCE — they are taboo like the trash.
     eigene_ziele = set(eigene_regeln().values())
     with verbindung(zug, schreiben=not trocken) as pf:
@@ -2057,7 +2069,8 @@ def ordner_raeumen(trocken: bool = True, auch_vorher_leere: bool = False) -> int
             #    its count. Report only from the first hit and you show „0“ for
             #    minutes.
             stand_schreiben(phase="pruefen", fortschritt=nr, gesamt=len(reihe),
-                            text="geprueft: %d/%d (%s)" % (nr, len(reihe), name))
+                            text=pw.Meldung("u.st.geprueft", "geprüft: {i}/{n} ({name})",
+                                            i=nr, n=len(reihe), name=name))
             grund = ""
             if name.upper() == "INBOX" or tabu(name):
                 grund = "tabu"
@@ -2116,11 +2129,11 @@ def ordner_raeumen(trocken: bool = True, auch_vorher_leere: bool = False) -> int
             if eltern and eltern in kinder:
                 kinder[eltern].discard(name)
             stand_schreiben(phase="entfernen", entfernt=len(weg),
-                            text="entfernt: %s (%d)" % (name, len(weg)))
+                            text=pw.Meldung("u.st.entfernt", "entfernt: {name} ({n})", name=name, n=len(weg)))
 
         if weg and not trocken:
             stand_schreiben(phase="lernen", fortschritt=0, gesamt=0,
-                            text="Landkarte wird neu gelernt — das dauert Minuten")
+                            text=pw.Meldung("u.st.landkarte_dauert", "Landkarte wird neu gelernt — das dauert Minuten"))
             print(ablage_erneuern(pf))
 
     print("%s: %d Ordner %s" % ("TROCKEN" if trocken else "FERTIG", len(weg),
@@ -2144,9 +2157,9 @@ def ordner_raeumen(trocken: bool = True, auch_vorher_leere: bool = False) -> int
             print("   %-28s %s" % (n, g))
     stand_schreiben(schritt="ordner", laeuft=False, fortschritt=len(weg),
                     weg=weg, behalten=behalten[:40],
-                    text="%s: %d Ordner %s" % ("Trockenlauf" if trocken else "fertig",
-                                               len(weg),
-                                               "waeren weg" if trocken else "entfernt"))
+                    text=pw.Meldung("u.st.ordner_trocken" if trocken else "u.st.ordner_fertig",
+                                    "Trockenlauf: {n} Ordner wären weg" if trocken
+                                    else "fertig: {n} Ordner entfernt", n=len(weg)))
     return 0
 
 
@@ -2202,8 +2215,8 @@ def wortschatz_zeigen() -> int:
                                 "woerter": sum(len(d) for d in ws["kategorien"].values()),
                                 "treffer": round(100 * pr["treffer"]),
                                 "abdeckung": round(100 * pr["abdeckung"])},
-                    text="Wortschatz: %.0f%% Treffer bei %.0f%% Abdeckung"
-                         % (100 * pr["treffer"], 100 * pr["abdeckung"]))
+                    text=pw.Meldung("u.st.wortschatz_pruefung", "Wortschatz: {treffer} % Treffer bei {abdeckung} % Abdeckung",
+                                    treffer=round(100 * pr["treffer"]), abdeckung=round(100 * pr["abdeckung"])))
     return 0
 
 

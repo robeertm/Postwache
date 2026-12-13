@@ -132,6 +132,21 @@ def txt(schluessel: str, **werte) -> str:
     return W.txt(schluessel, **werte) if W is not None else schluessel
 
 
+def _meld(tk: str, schablone: str, **p):
+    """Status text with a locale key and plain values (the page builds the sentence)."""
+    return W.Meldung(tk, schablone, **p) if W is not None else schablone.format(**p)
+
+
+def _meld_txt(m) -> str:
+    """A structured message in the configured language (German text as fallback)."""
+    tk = getattr(m, "tk", "")
+    if tk:
+        t = txt(tk, **getattr(m, "tp", {}))
+        if t != tk:
+            return t
+    return str(m)
+
+
 SCHUBLADEN = (W.SCHUBLADEN if W else {})
 ALARM = (W.ALARM if W else ())
 LAERM = (W.LAERM if W else ())
@@ -1878,10 +1893,11 @@ def _umbau_faden(schritt: str, abdruck: str, grenze: int, trocken: bool,
         # 🔴 A thread that dies silently leaves „running“ true for ever — and then
         #    no button works any more. The error belongs in the status.
         U.stand_schreiben(laeuft=False, fehler=str(e)[:200],
-                          text="abgebrochen: %s" % str(e)[:120])
+                          text=_meld("u.st.abgebrochen", "abgebrochen: {grund}",
+                                     grund=str(e)[:120]))
     finally:
         if U.stand_lesen().get("laeuft"):
-            U.stand_schreiben(laeuft=False, text="beendet")
+            U.stand_schreiben(laeuft=False, text=_meld("u.st.beendet", "beendet"))
 
 
 def umbau_start(d: dict) -> dict:
@@ -1917,7 +1933,7 @@ def umbau_start(d: dict) -> dict:
     #    that looks like progress which does not exist.
     U.stand_schreiben(schritt=schritt, laeuft=True, fortschritt=0, gesamt=0,
                       phase="", entfernt=0, fehler="", weg=[], behalten=[],
-                      text=txt("u.gestartet", schritt=schritt))
+                      text=_meld("u.st.gestartet", "{schritt} gestartet.", schritt=schritt))
     import threading
     threading.Thread(target=_umbau_faden, name="umbau-" + schritt,
                      args=(schritt, abdruck, grenze, trocken,
@@ -1979,10 +1995,11 @@ def _umzug_faden(schritt: str, von: str, nach: str, abdruck: str, grenze: int,
             Z.quelle_leeren(von, nach, abdruck, not trocken)
     except Exception as e:
         Z.stand_schreiben(laeuft=False, fehler=str(e)[:200],
-                          text="abgebrochen: %s" % str(e)[:120])
+                          text=_meld("z.st.abgebrochen", "abgebrochen: {grund}",
+                                     grund=str(e)[:120]))
     finally:
         if Z.stand_lesen().get("laeuft"):
-            Z.stand_schreiben(laeuft=False, text="beendet")
+            Z.stand_schreiben(laeuft=False, text=_meld("z.st.beendet", "beendet"))
 
 
 def umzug_start(d: dict) -> dict:
@@ -1999,7 +2016,7 @@ def umzug_start(d: dict) -> dict:
     if schritt in ("pruefen", "plan", "abgleich", "leeren"):
         _a, _b, fehler = Z.paar(von, nach)
         if fehler:
-            return {"ok": False, "text": fehler}
+            return {"ok": False, "text": _meld_txt(fehler)}
     grenze = int(d.get("grenze") or 0)
     abdruck = str(d.get("abdruck") or "")
     # 🔴 For the transfer, pressing means „do it“. For emptying it means „show me
@@ -2014,7 +2031,7 @@ def umzug_start(d: dict) -> dict:
     Z.stand_schreiben(schritt=schritt, laeuft=True, fortschritt=0, gesamt=0,
                       phase="", fehler="", uebertragen=0, schon_dort=0,
                       geloescht=0, fehlt=0, weg=0,
-                      text=txt("z.gestartet", schritt=schritt))
+                      text=_meld("z.st.gestartet", "{schritt} gestartet.", schritt=schritt))
     import threading
     threading.Thread(target=_umzug_faden, name="umzug-" + schritt,
                      args=(schritt, von, nach, abdruck, grenze, trocken,
@@ -2036,7 +2053,7 @@ def umzug_umleitung(d: dict) -> dict:
         ziel=("sortiert" if str(d.get("ziel") or "") == "sortiert"
               else "posteingang"))
     if fehler:
-        return {"ok": False, "text": fehler}
+        return {"ok": False, "text": _meld_txt(fehler)}
     # 🔴 Both keys SPELLED OUT. The language test bench does not find
     #    `txt("a" if x else "b")` — it only sees the first string after `txt(`.
     #    A missing translation would be invisible exactly like that.
