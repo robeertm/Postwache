@@ -746,6 +746,18 @@ function dauerKurz(sek){
   return txt("zeit.std", {n: Math.round(sek/3600)});
 }
 
+/* Numbers and calendar dates in running text follow the language (10,7 / 4.820 / 28.06.2026),
+   never raw JS output (10.7 / 4820 / 2026-06-28). */
+function zahl(n, stellen){
+  if(n === null || n === undefined || n === "" || isNaN(Number(n))) return "–";
+  return Number(n).toLocaleString(LANG, {maximumFractionDigits: stellen || 0});
+}
+function datumVoll(iso){
+  const d = new Date(String(iso || "") + "T12:00:00");
+  return isNaN(d) ? String(iso || "")
+    : d.toLocaleDateString(LANG, {day:"2-digit", month:"2-digit", year:"numeric"});
+}
+
 function zeit(s){
   if(!s) return "";
   const d = new Date(s);
@@ -791,7 +803,7 @@ function zeichneKopf(){
   const laerm = ["werbung","newsletter","automatisch"]
     .reduce((s,k) => s + (heute[k]||0), 0);
   $("#kennzahlen").innerHTML = [
-    [txt("kz.heute"), L.heute_gesamt || 0],
+    [txt("kz.heute"), zahl(L.heute_gesamt || 0)],
     [txt("kz.fuer_dich"), wichtig],
     [txt("kz.laerm"), laerm],
     [L.scharf ? txt("kz.aussortiert") : txt("kz.wuerde_raus"),
@@ -1643,8 +1655,8 @@ function zeichneStatKopf(){
      glitch on the phone, where the two lines sit directly on top of each
      other. */
   el.textContent = !k.gebaut ? ""
-    : txt("stat.quelle", {mails: k.mails, ordner: k.ordner, von: k.von, bis: k.bis,
-                        ab: k.vollstaendig_ab, eigene: k.eigene_ausgelassen,
+    : txt("stat.quelle", {mails: zahl(k.mails), ordner: zahl(k.ordner), von: datumVoll(k.von), bis: datumVoll(k.bis),
+                        ab: datumVoll(k.vollstaendig_ab), eigene: zahl(k.eigene_ausgelassen),
                         stand: zeit(k.gebaut)});
 }
 
@@ -1679,19 +1691,19 @@ function bauStatistik(){
     + '<div class="rang"><span class="nam" title="' + esc(e.adresse) + '">'
     + esc(nm) + zweite + '</span>'
     + '<span class="balken"><i style="width:' + (100*e.n/tmax).toFixed(1) + '%"></i></span>'
-    + '<span class="n zahl">' + e.n + '</span></div>';
+    + '<span class="n zahl">' + zahl(e.n) + '</span></div>';
   }).join("");
 
   return ''
   + '<div class="kz">'
-  +   '<div><b class="zahl">' + (k.schnitt_pro_tag ?? "–") + '</b><span>' + txt("stat.pro_tag") + '</span></div>'
-  +   '<div><b class="zahl">' + (k.mails ?? 0) + '</b><span>' + txt("stat.ausgewertet") + '</span></div>'
-  +   '<div><b class="zahl">' + (k.absender_gesamt ?? 0) + '</b><span>' + txt("stat.absender") + '</span></div>'
+  +   '<div><b class="zahl">' + zahl(k.schnitt_pro_tag, 1) + '</b><span>' + txt("stat.pro_tag") + '</span></div>'
+  +   '<div><b class="zahl">' + zahl(k.mails ?? 0) + '</b><span>' + txt("stat.ausgewertet") + '</span></div>'
+  +   '<div><b class="zahl">' + zahl(k.absender_gesamt ?? 0) + '</b><span>' + txt("stat.absender") + '</span></div>'
   +   '<div><b class="zahl">' + (hMax >= 0 ? hMax + "–" + (hMax+1) : "–") + '</b><span>' + txt("stat.stunde") + '</span></div>'
   + '</div>'
   + '<div class="plotkopf"><b>' + txt("stat.pro_tag") + '</b><span class="leise klein">'
-  +   txt("stat.bis_heute", {ab: esc(k.vollstaendig_ab || ""), schnitt: k.schnitt_pro_tag})
-  +   (spitze ? " · " + txt("stat.spitze", {n: spitze.n, tag: esc(zeitTag(spitze.tag))}) : "") + '</span></div>'
+  +   txt("stat.bis_heute", {ab: esc(datumVoll(k.vollstaendig_ab)), schnitt: zahl(k.schnitt_pro_tag, 1)})
+  +   (spitze ? " · " + txt("stat.spitze", {n: zahl(spitze.n), tag: esc(zeitTag(spitze.tag))}) : "") + '</span></div>'
   + saeulen(werte, (i, v) => zeitTag(tage[i].tag) + ": " + v, txt("stat.pro_tag"), k.schnitt_pro_tag)
   + achse(tage.length ? [zeitTag(tage[0].tag),
                          zeitTag(tage[Math.floor(tage.length/2)].tag),
@@ -1708,7 +1720,7 @@ function bauStatistik(){
   +   achse(WT)
   + '</div></div>'
   + '<div class="plotkopf"><b>' + txt("stat.wer") + '</b><span class="leise klein">'
-  +   txt("stat.von_absendern", {n: k.absender_gesamt || 0}) + '</span></div>'
+  +   txt("stat.von_absendern", {n: zahl(k.absender_gesamt || 0)}) + '</span></div>'
   + rang
   + '<div class="knopfreihe" style="margin-top:.8rem">'
   +   '<button onclick="tu(\'statistik_neu\')">' + txt("stat.neu") + '</button></div>';
@@ -1856,9 +1868,9 @@ function bauAblage(){
   const ordner = (a.ordner || []);
   return `<div class="kz">
       <div><b class="zahl">${ordner.length}</b><span>${txt("ablage.ordner")}</span></div>
-      <div><b class="zahl">${a.mails}</b><span>${txt("ablage.angesehen")}</span></div>
-      <div><b class="zahl">${a.absender}</b><span>${txt("ablage.absender")}</span></div>
-      <div><b class="zahl">${a.deckung}%</b><span>${txt("ablage.deckung")}</span></div>
+      <div><b class="zahl">${zahl(a.mails)}</b><span>${txt("ablage.angesehen")}</span></div>
+      <div><b class="zahl">${zahl(a.absender)}</b><span>${txt("ablage.absender")}</span></div>
+      <div><b class="zahl">${zahl(a.deckung, 1)}%</b><span>${txt("ablage.deckung")}</span></div>
     </div>
     <div class="leise klein" style="margin-top:.7rem">${txt("ablage.wie", {zeit: esc(zeit(a.gelernt))})}</div>
     <div class="knopfreihe">
@@ -2054,7 +2066,7 @@ async function umbauLage(){
      and he wanted to be able to follow 100 % of it. */
   const w = s.wortschatz;
   if(w) zeilen.push(`<div class="zeile"><div class="wachs klein">`
-    + `${txt("u.wortschatz", {kategorien: w.kategorien, woerter: w.woerter})} · `
+    + `${txt("u.wortschatz", {kategorien: w.kategorien, woerter: zahl(w.woerter)})} · `
     + `<b>${txt("u.wortschatz_quote", {treffer: w.treffer, abdeckung: w.abdeckung})}</b>`
     + `</div></div>`);
   zeilen.push(`<div class="zeile"><div class="wachs klein leise">`
@@ -2073,7 +2085,7 @@ async function umbauLage(){
     const max = baum[0][1] || 1;
     $("#u_baum").innerHTML = baum.map(([z, n]) => `
       <div class="zeile"><div class="wachs">${esc(z)}</div>
-        <div class="klein leise" style="min-width:4rem;text-align:right">${n}</div>
+        <div class="klein leise" style="min-width:4rem;text-align:right">${zahl(n)}</div>
         <div style="flex:0 0 6rem;height:.45rem;border-radius:.3rem;background:var(--karte2)">
           <div style="width:${Math.max(2, Math.round(n*100/max))}%;height:100%;
                       border-radius:.3rem;background:var(--akzent)"></div></div>
@@ -2250,7 +2262,7 @@ async function umzugLage(){
     const max = baum[0][1] || 1;
     $("#z_baum").innerHTML = baum.map(([z, n]) => `
       <div class="zeile"><div class="wachs">${esc(z)}</div>
-        <div class="klein leise" style="min-width:4rem;text-align:right">${n}</div>
+        <div class="klein leise" style="min-width:4rem;text-align:right">${zahl(n)}</div>
         <div style="flex:0 0 6rem;height:.45rem;border-radius:.3rem;background:var(--karte2)">
           <div style="width:${Math.max(2, Math.round(n*100/max))}%;height:100%;
                       border-radius:.3rem;background:var(--akzent)"></div></div>

@@ -9,6 +9,11 @@ along the way rather than every single step.
 
 ## [Unreleased]
 
+## [5.36.1] - 2026-12-13
+
+### Fixed
+- Numbers and dates on the watch page now follow the chosen language: decimal comma and thousands separators, localized dates in the statistics text (previously raw values such as `10.7`, `4820` and `2019-04-02`).
+
 ## [5.36.0] - 2026-12-12
 
 ### Added
