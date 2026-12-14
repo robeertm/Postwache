@@ -2040,6 +2040,7 @@ def anhang_eintragen(idx: dict, kopf: dict, ordner: str, uid: int,
 def dokument_zaehlung(idx: dict) -> dict:
     """The three numbers that belong on the page."""
     mails, dok, uebergeben, offen = 0, 0, 0, 0
+    wartend, naechste = 0, ""
     for e in (idx.get("eintraege") or {}).values():
         mails += 1
         hat = [f for f in (e.get("dateien") or []) if f.get("art") == "dokument"]
@@ -2049,8 +2050,17 @@ def dokument_zaehlung(idx: dict) -> dict:
                 uebergeben += 1
             elif d.get("stand") == "uebergeben":
                 offen += 1
+            elif (d.get("stand") == "fehler" and not d.get("doc")
+                  and d.get("art") in DS_WIEDER_ARTEN
+                  and int(e.get("uid") or 0)):
+                # Waiting for its next try (the retry queue).
+                wartend += 1
+                n = str(d.get("naechster") or "0")
+                if not naechste or n < naechste:
+                    naechste = n
     return {"mails": mails, "dokumente": dok,
-            "uebergeben": uebergeben, "unterwegs": offen}
+            "uebergeben": uebergeben, "unterwegs": offen,
+            "wartend": wartend, "wiederholung": naechste}
 
 
 def dokumente_suchen(idx: dict, frage: str = "", art: str = "dokument",
@@ -2204,6 +2214,15 @@ class DocuSort:
         self.sitzung = str((load(DS_SITZUNG, {}) or {}).get("cookie") or "")
         self.oeffner = urllib.request.build_opener(_OhneUmleitung)
         self.fehler = ""
+        # 🔑 After ONE failed upload in this process the rest of the batch does
+        # not even try: twelve files against a dead door would be twelve times
+        # 90 seconds of timeout inside a run that is due again every minute.
+        self.sperre = None
+        # 🔑 WHAT KIND of failure the last call had: "zugang" (login refused —
+        # only a person or the self-healing can fix that), "netz" (nobody
+        # answers, timeout, 5xx — gets better by itself), "" (none). The
+        # retry queue and the health note decide on this.
+        self.art = ""
 
     # -- Grundlagen ----------------------------------------------------------
     def _anfrage(self, weg: str, daten=None, typ: str = "", sitzung: bool = True):
@@ -2219,6 +2238,7 @@ class DocuSort:
     def anmelden(self) -> str:
         """Leerer Rueckgabewert heisst: angemeldet."""
         if not (self.basis and self.benutzer and self.passwort):
+            self.art = "zugang"
             return "Kein DocuSort-Zugang hinterlegt."
         koerper = urllib.parse.urlencode(
             {"username": self.benutzer, "password": self.passwort,
@@ -2232,12 +2252,16 @@ class DocuSort:
             if e.code in (301, 302, 303, 307, 308):
                 kopfzeilen = e.headers          # THIS is the success case
             elif e.code == 429:
+                self.art = "netz"
                 return "DocuSort bremst die Anmeldung (zu viele Versuche)."
-            elif e.code == 401:
+            elif e.code in (401, 403):
+                self.art = "zugang"
                 return "DocuSort weist Benutzer oder Passwort zurueck."
             else:
+                self.art = "netz" if e.code >= 500 else "zugang"
                 return "Anmeldung fehlgeschlagen (HTTP %d)." % e.code
         except Exception as e:
+            self.art = "netz"
             return "DocuSort nicht erreichbar: %s" % str(e)[:120]
         for roh in (kopfzeilen.get_all("Set-Cookie") if kopfzeilen else None) or []:
             t = re.match(r"\s*ds_session=([^;]+)", roh)
@@ -2247,7 +2271,9 @@ class DocuSort:
                 save(DS_SITZUNG, {"cookie": self.sitzung,
                                   "zeit": datetime.now().isoformat(timespec="seconds")},
                      0o600)
+                self.art = ""
                 return ""
+        self.art = "zugang"
         return "Anmeldung ohne Sitzungsmerkmal — DocuSort hat sie abgelehnt."
 
     def _mit_sitzung(self, weg, daten=None, typ=""):
@@ -2264,9 +2290,12 @@ class DocuSort:
                 if e.code in (301, 302, 303, 307, 308, 401, 403) and versuch == 1:
                     self.sitzung = ""           # the session is dead
                     continue
+                self.art = "netz" if e.code >= 500 else "zugang"
                 return None, "HTTP %d" % e.code
             except Exception as e:
+                self.art = "netz"
                 return None, str(e)[:140]
+        self.art = "zugang"
         return None, txt("a.ds.sitzung")
 
     # -- Was Postwache braucht ----------------------------------------------
@@ -2283,15 +2312,27 @@ class DocuSort:
             inhalt, b"\r\n",
             ("--%s--\r\n" % grenze).encode("utf-8"),
         ])
+        if self.sperre:
+            return {"stand": "fehler", "text": self.sperre[1],
+                    "art": self.sperre[0]}
+        self.art = ""
         antw, fehl = self._mit_sitzung(
             "/upload", koerper, "multipart/form-data; boundary=%s" % grenze)
         if antw is None:
-            return {"stand": "fehler", "text": fehl}
+            ds_gesundheit_buchen(False, self.art or "netz", fehl)
+            self.sperre = (self.art or "netz", fehl)
+            return {"stand": "fehler", "text": fehl, "art": self.art or "netz"}
         try:
             d = json.loads(antw.read().decode("utf-8", "replace"))
         except Exception:
             # 🔴 No JSON means: that was not the upload but a page.
-            return {"stand": "fehler", "text": txt("a.ds.kein_ergebnis")}
+            ds_gesundheit_buchen(False, "netz", txt("a.ds.kein_ergebnis"))
+            self.sperre = ("netz", txt("a.ds.kein_ergebnis"))
+            return {"stand": "fehler", "text": txt("a.ds.kein_ergebnis"),
+                    "art": "netz"}
+        # DocuSort ANSWERED in JSON: the way is open, whatever it says about the
+        # file itself.
+        ds_gesundheit_buchen(True)
         if d.get("saved"):
             return {"stand": "uebergeben", "inbox": d["saved"][0].get("inbox_name") or "",
                     "text": ""}
@@ -2335,6 +2376,195 @@ def ds_bereit():
     if not z["aktiv"]:
         return None, "ausgeschaltet"
     return DocuSort(z), ""
+
+
+# ── Health of the handover and the retry queue (5.37.0) ──────────────────────
+# 🔴 What this is for: from 27 Oct to 14 Dec the handover failed on EVERY
+# document — DocuSort refused the login (the stored word no longer matched the
+# pairing word on the other side) — and the Postwache said nothing. The 30-day
+# session had carried it until it ran out; the first re-login was the first
+# refusal. Each failed file got the note „error“ in the index, the mail was
+# moved on, the UID in the inbox was gone, and nothing ever looked at the note
+# again. 31 documents, 7 weeks, no line in the log, no entry in the history.
+#
+# Three rules, so that never happens again:
+#   1. every failure is LOGGED and kept in a small health note;
+#   2. a failed handover is RETRIED by itself, with a growing pause, and never
+#      given up (except an attachment that cannot be fetched any more);
+#   3. red for longer than an hour → one entry in the history (which goes out as
+#      a report) and the self-healing runs.
+DS_GESUNDHEIT = "ds_gesundheit.json"   # global, not per mailbox: ONE DocuSort
+DS_ROT_S = 3600                        # red this long = „broken“, report + heal
+DS_HEILEN_PAUSE_S = 1800               # self-healing at most every 30 minutes
+DS_MELDEN_ERNEUT_S = 24 * 3600         # a standing outage is reported daily
+DS_WIEDER_JE_LAUF = 3                  # mails per retry run
+DS_WIEDER_PAUSEN = (300, 900, 3600, 4 * 3600, 12 * 3600)   # then 12 h again
+DS_WIEDER_ARTEN = ("zugang", "netz", "anhang")
+DS_ANHANG_VERSUCHE = 5                 # a part that cannot be fetched: 5 tries
+
+
+def _jetzt() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def _vor_s(zeit: str) -> float:
+    """Seconds since an ISO time; a broken value counts as „long ago“."""
+    try:
+        return (datetime.now() - datetime.fromisoformat(str(zeit))).total_seconds()
+    except (TypeError, ValueError):
+        return 10 ** 9
+
+
+def ds_gesundheit_lesen() -> dict:
+    z = load(DS_GESUNDHEIT, {})
+    return z if isinstance(z, dict) else {}
+
+
+def ds_gesundheit_buchen(ok: bool, art: str = "", text: str = "") -> None:
+    """Note the outcome of ONE handover. Never raises — a note must not cost the
+    run."""
+    try:
+        z = ds_gesundheit_lesen()
+        jetzt = _jetzt()
+        if ok:
+            if z.get("seit"):
+                dauer_min = int(_vor_s(z["seit"]) // 60)
+                log("DocuSort-Uebergabe wieder in Ordnung (war %d Min. gestoert)"
+                    % dauer_min)
+                if z.get("gemeldet"):
+                    chronik("ds_wieder", titel=txt("w.dswieder.titel"),
+                            detail=txt("w.dswieder.detail", min=dauer_min))
+                save(DS_GESUNDHEIT, {"zuletzt_ok": jetzt})
+            elif _vor_s(z.get("zuletzt_ok")) > 3600:
+                save(DS_GESUNDHEIT, {"zuletzt_ok": jetzt})
+            return
+        if not z.get("seit"):
+            z["seit"] = jetzt
+            z["n"] = 0
+            z.pop("gemeldet", None)
+        z["n"] = int(z.get("n") or 0) + 1
+        z.update({"art": art, "text": str(text)[:160], "zuletzt": jetzt})
+        save(DS_GESUNDHEIT, z)
+        log("DocuSort-Uebergabe gescheitert (%s): %s" % (art or "?", str(text)[:120]))
+    except Exception as e:                     # noqa: BLE001
+        log("DocuSort-Gesundheitsnotiz nicht schreibbar: %s" % str(e)[:100])
+
+
+def ds_gesundheit_faellig() -> bool:
+    """Cheap question for `dokumente_faellig`: is the hour-long outage waiting
+    for its report or its self-healing?"""
+    z = ds_gesundheit_lesen()
+    if not z.get("seit") or _vor_s(z["seit"]) < DS_ROT_S:
+        return False
+    return (_vor_s(z.get("gemeldet")) >= DS_MELDEN_ERNEUT_S
+            or _vor_s(z.get("heilung_zeit")) >= DS_HEILEN_PAUSE_S)
+
+
+def ds_heilen(ds) -> str:
+    """Self-healing — only what a client may do on its own, nothing else:
+    1. throw the session away and log in again;
+    2. if the installation hands the pairing word through the environment
+       (`POSTWACHE_DS_PASSWORT`, both programs from one `.env`) and it differs
+       from the stored one, take that.
+    Returns what was done ('' = nothing helped). The word itself is never
+    written into any text."""
+    ds.sitzung = ""
+    save(DS_SITZUNG, {}, 0o600)
+    if not ds.anmelden():
+        return "login"
+    if ds.art == "zugang":
+        wort = os.environ.get("POSTWACHE_DS_PASSWORT") or ""
+        if wort and wort != ds.passwort:
+            alt, ds.passwort = ds.passwort, wort
+            if not ds.anmelden():
+                z = load(DS_ZUGANG, {})
+                z = z if isinstance(z, dict) else {}
+                z.update({"passwort": wort, "aus_umgebung": True})
+                save(DS_ZUGANG, z, 0o600)
+                return "umgebung"
+            ds.passwort = alt
+    return ""
+
+
+def ds_gesundheit_pruefen(ds) -> bool:
+    """Once per run: red for longer than an hour? Then ONE report (daily while
+    it lasts) and a self-healing attempt (every half hour). Returns True when
+    the healing worked — then the retry queue goes at once, without its pause."""
+    z = ds_gesundheit_lesen()
+    if not z.get("seit") or _vor_s(z["seit"]) < DS_ROT_S:
+        return False
+    jetzt = _jetzt()
+    if _vor_s(z.get("gemeldet")) >= DS_MELDEN_ERNEUT_S:
+        z["gemeldet"] = jetzt
+        save(DS_GESUNDHEIT, z)
+        chronik("ds_ausfall", titel=txt("w.dsaus.titel"),
+                detail=txt("w.dsaus.detail", min=int(_vor_s(z["seit"]) // 60),
+                           n=int(z.get("n") or 0), text=str(z.get("text") or "")))
+    if _vor_s(z.get("heilung_zeit")) < DS_HEILEN_PAUSE_S:
+        return False
+    z = ds_gesundheit_lesen()
+    z["heilung_zeit"] = jetzt
+    try:
+        was = ds_heilen(ds)
+    except Exception as e:                     # noqa: BLE001
+        was = ""
+        log("DocuSort-Selbstheilung: %s" % str(e)[:100])
+    z["heilung"] = was or "nichts moeglich"
+    save(DS_GESUNDHEIT, z)
+    log("DocuSort-Selbstheilung: %s" % (was or "nichts half — braucht einen Menschen"))
+    return bool(was)
+
+
+def ds_wiedervorlage(alt: dict, satz: dict) -> None:
+    """A failed handover gets a time for its next try — growing, never final
+    (an attachment that cannot be fetched after five tries is the only
+    exception)."""
+    art = str(satz.get("art") or "")
+    if art not in DS_WIEDER_ARTEN:
+        return
+    v = int((alt or {}).get("versuche") or 0) + 1
+    satz["versuche"] = v
+    if art == "anhang" and v >= DS_ANHANG_VERSUCHE:
+        satz["art"] = "anhang_aus"
+        return
+    pause = DS_WIEDER_PAUSEN[min(v - 1, len(DS_WIEDER_PAUSEN) - 1)]
+    satz["naechster"] = (datetime.now() + timedelta(seconds=pause)).isoformat(
+        timespec="seconds")
+
+
+def ds_wiederholen(ds, pf, idx: dict, sofort: bool = False,
+                   je_lauf: int = DS_WIEDER_JE_LAUF) -> int:
+    """Take up what failed — by itself, in the run that is due anyway.
+
+    Only entries that carry a retry mark (`art`) and whose mail has a known UID
+    (a mail that has just been moved gets it from the back-fill within the same
+    run). The oldest first. The first failure stops the whole round: if the door
+    is still shut, the other files do not need to knock as well.
+    Returns how many files went through."""
+    jetzt = _jetzt()
+    kandidaten = []
+    for e in (idx.get("eintraege") or {}).values():
+        if not int(e.get("uid") or 0):
+            continue
+        for d in (e.get("ds") or []):
+            if (d.get("stand") == "fehler" and not d.get("doc")
+                    and d.get("art") in DS_WIEDER_ARTEN
+                    and (sofort or str(d.get("naechster") or "") <= jetzt)):
+                kandidaten.append(e)
+                break
+    kandidaten.sort(key=lambda e: str(e.get("datum") or ""))
+    getan = 0
+    for e in kandidaten[:je_lauf]:
+        n = ds_uebergeben(ds, pf, e, str(e.get("ordner") or "INBOX"),
+                          int(e.get("uid") or 0), offen=je_lauf)
+        getan += n
+        if getattr(ds, "sperre", None):
+            break
+    if kandidaten:
+        log("DocuSort-Wiederholung: %d Mail(s) faellig, %d Datei(en) uebergeben%s"
+            % (min(len(kandidaten), je_lauf), getan,
+               " — Tuer noch zu" if getattr(ds, "sperre", None) else ""))
+    return getan
 
 
 # 🔑 ONE rule about who may go again — and only this one. Everything that has
@@ -2423,11 +2653,16 @@ def ds_uebergeben(ds, pf, eintrag: dict, ordner: str, uid: int,
             if not roh:
                 satz["stand"] = "fehler"
                 satz["text"] = txt("a.ds.kein_anhang")
+                satz["art"] = "anhang"
+                ds_wiedervorlage(alt, satz)
             else:
                 erg = ds.hochladen(name, roh)
-                satz.update({k: v for k, v in erg.items() if k in ("stand", "inbox", "text")})
+                satz.update({k: v for k, v in erg.items()
+                             if k in ("stand", "inbox", "text", "art")})
                 if satz["stand"] == "uebergeben":
                     getan += 1
+                elif satz["stand"] == "fehler":
+                    ds_wiedervorlage(alt, satz)
         eintrag.setdefault("ds", [])
         eintrag["ds"] = [d for d in eintrag["ds"] if str(d.get("n") or "") != name]
         eintrag["ds"].append(satz)
@@ -2607,6 +2842,12 @@ def dokumente_faellig() -> bool:
         return True
     if int(k.get("unterwegs") or 0) > 0 or int(k.get("ordner_offen") or 0) > 0:
         return True
+    # The retry queue: something is waiting and its time has come.
+    if (int(k.get("wartend") or 0) > 0 and k.get("wiederholung")
+            and str(k["wiederholung"]) <= _jetzt()):
+        return True
+    if ds_gesundheit_faellig():
+        return True
     n = k.get("nachtrag") if isinstance(k.get("nachtrag"), dict) else {}
     try:
         return ((datetime.now() - datetime.fromisoformat(n["zeit"])).total_seconds()
@@ -2632,10 +2873,19 @@ def dokumente_pflegen(pf, idx=None, ds=None, ds_bekannt: bool = False) -> None:
         ds, _grund = ds_bereit()
     geaendert = False
     if ds is not None:
+        geheilt = False
+        try:
+            geheilt = ds_gesundheit_pruefen(ds)
+        except Exception as e:
+            log("DocuSort-Gesundheit nicht pruefbar: %s" % str(e)[:120])
         try:
             geaendert = bool(ds_stand_nachtragen(ds, idx))
         except Exception as e:
             log("DocuSort-Stand nicht abfragbar: %s" % str(e)[:120])
+        try:
+            geaendert = bool(ds_wiederholen(ds, pf, idx, sofort=geheilt)) or geaendert
+        except Exception as e:
+            log("DocuSort-Wiederholung nicht moeglich: %s" % str(e)[:120])
     try:
         geaendert = anhaenge_frisch(pf, idx) or geaendert
     except Exception as e:
@@ -4076,6 +4326,13 @@ def zusammenfassung(zaehler: dict, prof: dict, einst: dict) -> str:
     tag = zaehler.get("heute") if isinstance(zaehler.get("heute"), dict) else {}
     gesamt = sum(int(v) for v in tag.values())
     L = ["📬 *Postwache* — %s" % txt("w.bericht.titel", datum=heute.strftime("%d.%m.%Y")), ""]
+    # 🔴 An outage of the handover belongs into the daily report as well — it
+    # must not depend on anybody opening the page.
+    rot = ds_gesundheit_lesen()
+    if rot.get("seit") and _vor_s(rot["seit"]) >= DS_ROT_S:
+        L.append("🚨 " + txt("w.dsaus.tag", min=int(_vor_s(rot["seit"]) // 60),
+                             n=int(rot.get("n") or 0)))
+        L.append("")
     if not gesamt:
         L.append(txt("w.bericht.leer"))
         return "\n".join(L)
@@ -4730,7 +4987,7 @@ def melde_sammlung() -> None:
         return
     icon = {"stillgelegt": "🛑", "pause_ende": "▶️", "kaltstart": "🧊",
             "postfach_fehler": "⚠️", "weckruf": "📣", "sortiert": "🗂️",
-            "dokumente": "📎"}
+            "dokumente": "📎", "ds_ausfall": "🚨", "ds_wieder": "✅"}
     zeilen = []
     for z in _ZU_MELDEN:
         if z["art"] == "sortiert":

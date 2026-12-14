@@ -9,6 +9,12 @@ along the way rather than every single step.
 
 ## [Unreleased]
 
+## [5.37.0] - 2026-12-14
+
+### Fixed
+- **The handover to DocuSort no longer fails silently.** When DocuSort refused the login (the stored pairing word had drifted from the one on the other side), every document stayed marked as an error in the index for weeks: no log line, no report, no second attempt. Now every failed attempt is logged and kept in a small health note; failed files go into a retry queue and are retried by themselves (5 min, 15 min, 1 h, 4 h, then every 12 h, never given up — an attachment that can no longer be fetched stops after 5 tries); after one failure the rest of the batch does not knock again. Red for more than an hour adds an entry to the history (sent as a report, repeated daily), a line in the daily report and a self-healing attempt (log in again, otherwise take the pairing word from the environment); a recovery entry follows when it works again.
+- Added the probe `probe_uebergabe.py`, which plays wrong word, dead door, self-healing and recovery against a stand-in DocuSort.
+
 ## [5.36.2] - 2026-12-13
 
 ### Fixed
