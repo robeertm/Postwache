@@ -1197,5 +1197,16 @@
   "u.schritt.plan": "Piano",
   "u.schritt.anwenden": "Applica",
   "u.schritt.zurueck": "Annulla",
-  "u.schritt.ordner": "Riordina cartelle"
+  "u.schritt.ordner": "Riordina cartelle",
+  "app.titel": "Postwache come app",
+  "app.hilfe": "Si apre senza barra del browser, direttamente dalla schermata Home.",
+  "app.installieren": "Installa come app",
+  "app.nicht_mehr": "Non mostrare più",
+  "app.schliessen": "Ho capito",
+  "app.ios_titel": "Aggiungi alla schermata Home",
+  "app.ios_hilfe": "Su iPhone e iPad si fa a mano, in tre passaggi:",
+  "app.ios_1": "Tocca l’icona di condivisione in basso (quadrato con una freccia verso l’alto).",
+  "app.ios_1_ipad": "Tocca l’icona di condivisione in alto nel browser (quadrato con una freccia verso l’alto).",
+  "app.ios_2": "Scegli «Aggiungi a Home».",
+  "app.ios_3": "Tocca «Aggiungi» in alto a destra."
 }

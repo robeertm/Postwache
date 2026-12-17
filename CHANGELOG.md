@@ -9,6 +9,11 @@ along the way rather than every single step.
 
 ## [Unreleased]
 
+## [5.38.0] - 2026-12-17
+
+### Added
+- **Install the Postwache as an app** (iPhone, iPad, Android, desktop) with its own icon. A new **Install as app** card in the settings shows up only where it helps (not inside the installed app, not after dismissing it, on a desktop only when the browser offers it). Android and Chromium: one tap. iPhone and iPad: a short guide (Share → Add to Home Screen → Add; on an iPad the Share button is at the top). Web app manifest (`display: standalone`), PNG icons 180/192/512 plus a maskable one and a favicon, and a pass-through service worker that never caches mail. The manifest, the icons and the worker are served before the page lock so the browser can read them without signing in; mail data stays behind the lock. All five languages. Added the probe `probe_app.py`.
+
 ## [5.37.1] - 2026-12-15
 
 - Maintenance release; no change visible to users.

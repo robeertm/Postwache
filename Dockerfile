@@ -64,7 +64,9 @@ WORKDIR /app
 COPY postwache.py post_web.py post_web.html VERSION ollama_einrichten.py umbau.py \
      umzug.py klient.py post_klient.html post_mobil.html tailscale_zugang.py \
      lesezugang.py vertraut.py suchindex.py verlauf.py aktualisierung.py updater.sh \
-     rechnung.py rechnungsziel.py /app/
+     rechnung.py rechnungsziel.py app_installierbar.py app_installieren.js /app/
+# 5.38.0: the icons of the installable app (PNG for iOS, maskable for Android).
+COPY app_icons /app/app_icons
 # The language files belong to the program, not to the state. Without them the
 # page shows its keys instead of text — and nothing reports that.
 COPY locales /app/locales

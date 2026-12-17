@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Postwache</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#12100c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Postwache">
 <script>
 /* 🔴 In the HEAD, and nowhere else. This one decides the colours BEFORE the page
    is drawn; anywhere further down and the reader watches the night flash past on
@@ -32,7 +36,10 @@
   if(wahl === "hell") document.documentElement.setAttribute("data-hell", "1");
 })();
 </script>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%93%AC%3C/text%3E%3C/svg%3E">
+<link rel="icon" type="image/png" sizes="32x32" href="/app-icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/app-icons/favicon-16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/app-icons/icon-180.png">
+<script src="/app-installieren.js" defer></script>
 <style>
 :root{
   color-scheme: dark;
@@ -544,6 +551,9 @@ details summary{cursor:pointer;color:var(--leise);font-size:.86rem;padding:.2rem
     </div>
 
     <div class="karte" id="updatekarte"></div>
+
+    <!-- 🔑 5.38.0: install as app — hidden until app_installieren.js says it helps -->
+    <div class="karte" id="appkarte" data-app-install hidden></div>
 
     <div class="karte" id="tskarte"></div>
 

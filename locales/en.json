@@ -1197,5 +1197,16 @@
   "u.schritt.plan": "Plan",
   "u.schritt.anwenden": "Apply",
   "u.schritt.zurueck": "Undo",
-  "u.schritt.ordner": "Tidy folders"
+  "u.schritt.ordner": "Tidy folders",
+  "app.titel": "Postwache as an app",
+  "app.hilfe": "Opens without the browser bar, straight from the home screen.",
+  "app.installieren": "Install as app",
+  "app.nicht_mehr": "Don't show again",
+  "app.schliessen": "Got it",
+  "app.ios_titel": "Add to Home Screen",
+  "app.ios_hilfe": "On iPhone and iPad this is done by hand, in three steps:",
+  "app.ios_1": "Tap the Share icon at the bottom (square with an arrow pointing up).",
+  "app.ios_1_ipad": "Tap the Share icon at the top of the browser (square with an arrow pointing up).",
+  "app.ios_2": "Choose “Add to Home Screen”.",
+  "app.ios_3": "Tap “Add” at the top right."
 }

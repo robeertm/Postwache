@@ -90,6 +90,10 @@ try:
 except Exception:
     VT = None
 try:
+    import app_installierbar as AI   # since 5.38.0: manifest, service worker, icons
+except Exception:
+    AI = None
+try:
     import rechnungsziel as RZ       # since 5.35.0: invoices of charging providers -> EV tracker
 except Exception:
     RZ = None
@@ -2646,6 +2650,13 @@ class Handler(BaseHTTPRequestHandler):
         #    Found because the IMAGE was looked at, not the source.
         pfad = self.path.split("?", 1)[0]
         abfrage = urllib.parse.parse_qs(self.path.partition("?")[2])
+        # 🔑 5.38.0: the doors of the installable app stand BEFORE every lock. A browser
+        #    asks for the manifest and the icons without the session cookie; they carry
+        #    no mail and no state.
+        if AI is not None and not pfad.startswith("/api/"):
+            app = AI.antwort(pfad, W.sprache() if W is not None else "de")
+            if app is not None:
+                return self._app_antwort(app)
         if pfad.startswith("/api/klient/"):
             return self._klient_datei(pfad, abfrage)
         # 🔴 THE HEALTH CHECK GETS ITS OWN DOOR, and it is the FIRST one.
@@ -2706,6 +2717,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._umleiten("/post")
             return self._seite("post_web.html")
         self._sende(404, {"fehler": txt("a.nicht_gefunden")})
+
+    def _app_antwort(self, app):
+        code, koerper, typ, kopf = app
+        self.send_response(code)
+        self.send_header("Content-Type", typ)
+        self.send_header("Content-Length", str(len(koerper)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for name, wert in kopf:
+            self.send_header(name, wert)
+        self.end_headers()
+        self.wfile.write(koerper)
 
     def _lesezugang_abweisen(self, code: int):
         """The answer of both reader doors when they do not open — one shape."""

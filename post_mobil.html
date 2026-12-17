@@ -16,6 +16,7 @@
      here: `viewport-fit=cover` for the safe areas, `theme-color` for the bar
      the system now paints itself — which is why the colour has to follow the
      light, in the script below and in `lichtAnwenden()`. -->
+<link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#12100c">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Postwache">
@@ -58,8 +59,10 @@
   }
 })();
 </script>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%93%AC%3C/text%3E%3C/svg%3E">
-<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%2312100c'/%3E%3Ctext y='.85em' x='8' font-size='76'%3E%F0%9F%93%AC%3C/text%3E%3C/svg%3E">
+<link rel="icon" type="image/png" sizes="32x32" href="/app-icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/app-icons/favicon-16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/app-icons/icon-180.png">
+<script src="/app-installieren.js" defer></script>
 <style>
 /* ── The phone version ────────────────────────────────────────────────────
    🔑 Not the wide page made narrow. A phone is a different device: one thing at a
@@ -2858,6 +2861,9 @@ function mehrMalen(){
         `<button onclick="abmelden()">🔒 ${esc(txt("k.abmelden"))}</button>`}
     </div></div>`);
   gruppen.push(vertrautGruppe());
+  /* 🔑 5.38.0: „install as app" — an empty, hidden slot; app_installieren.js fills
+     it only where it helps (never inside the installed app). */
+  gruppen.push('<div class="gruppe" data-app-install hidden></div>');
   /* The way to the wide page — and it STAYS there: the server remembers the
      choice, otherwise the next tap on the link lands back here. */
   gruppen.push(`<div class="gruppe"><h3>${esc(txt("k.ansicht"))}</h3>
@@ -2870,6 +2876,7 @@ function mehrMalen(){
   gruppen.push(`<div class="klein leise" style="text-align:center;padding:.2rem 0 1rem">
     Postwache ${esc(S.version)}</div>`);
   $("#mehrleib").innerHTML = gruppen.join("");
+  if(window.PwApp) PwApp.fuellen($("#mehrleib"));
 }
 /* ── Trusted devices ──────────────────────────────────────────────────
    🔑 The same description as on the wide page: the server decides who „this

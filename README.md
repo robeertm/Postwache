@@ -831,6 +831,20 @@ network. What it costs: the `updater` service needs the Docker socket **read-wri
 host); only that small container has it. Delete the service to switch the button off and keep the notice.
 Set `PROJEKT=/absolute/path/of/this/folder` in `.env` if your shell does not set `$PWD` for compose.
 
+## Install it as an app
+
+The settings page (and the settings of both mail pages) has an **Install as app** card. It shows up only where it
+can help — never inside the installed app, never after you dismissed it, and on a desktop only when the browser
+offers to install.
+
+- **Android, and Chrome / Edge on a desktop:** one tap; the browser asks once and the page opens like an app.
+- **iPhone and iPad:** Apple offers no way to do this from a web page, so the button opens a short guide —
+  *Share* → *Add to Home Screen* → *Add*. On an iPad the Share button is at the top of the browser.
+
+The app needs HTTPS (the Tailscale address does). It starts on the mail client, brings its own login, and never
+keeps mail in a cache: the small service worker only passes requests through. The manifest and the icons are
+public by design and carry no mail data.
+
 ## Honest limitations
 
 - **The code and its comments are German.** The interface is not — see

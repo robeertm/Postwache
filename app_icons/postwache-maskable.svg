@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#1c1710"/>
+<g transform="translate(256 256) scale(.84) translate(-256 -256)">
+  <!-- envelope: everything inside the central 80 % (maskable safe zone) -->
+  <rect x="116" y="170" width="280" height="196" rx="34" fill="#e0a458"/>
+  <path d="M132 196 L256 288 L380 196" fill="none" stroke="#12100c" stroke-width="22"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- the watch: a badge with a tick -->
+  <circle cx="368" cy="340" r="62" fill="#12100c"/>
+  <circle cx="368" cy="340" r="48" fill="#34d399"/>
+  <path d="M344 341 L361 358 L393 322" fill="none" stroke="#12100c" stroke-width="15"
+        stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</svg>

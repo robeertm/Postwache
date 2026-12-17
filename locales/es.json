@@ -1197,5 +1197,16 @@
   "u.schritt.plan": "Plan",
   "u.schritt.anwenden": "Aplicar",
   "u.schritt.zurueck": "Deshacer",
-  "u.schritt.ordner": "Ordenar carpetas"
+  "u.schritt.ordner": "Ordenar carpetas",
+  "app.titel": "Postwache como app",
+  "app.hilfe": "Se abre sin barra del navegador, directamente desde la pantalla de inicio.",
+  "app.installieren": "Instalar como app",
+  "app.nicht_mehr": "No mostrar más",
+  "app.schliessen": "Entendido",
+  "app.ios_titel": "Añadir a la pantalla de inicio",
+  "app.ios_hilfe": "En iPhone y iPad se hace a mano, en tres pasos:",
+  "app.ios_1": "Toca el icono de compartir abajo (cuadrado con una flecha hacia arriba).",
+  "app.ios_1_ipad": "Toca el icono de compartir arriba en el navegador (cuadrado con una flecha hacia arriba).",
+  "app.ios_2": "Elige «Añadir a pantalla de inicio».",
+  "app.ios_3": "Toca «Añadir» arriba a la derecha."
 }

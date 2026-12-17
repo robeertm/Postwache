@@ -1197,5 +1197,16 @@
   "u.schritt.plan": "Plan",
   "u.schritt.anwenden": "Appliquer",
   "u.schritt.zurueck": "Annuler",
-  "u.schritt.ordner": "Ranger les dossiers"
+  "u.schritt.ordner": "Ranger les dossiers",
+  "app.titel": "Postwache comme application",
+  "app.hilfe": "S’ouvre sans barre de navigation, directement depuis l’écran d’accueil.",
+  "app.installieren": "Installer comme application",
+  "app.nicht_mehr": "Ne plus afficher",
+  "app.schliessen": "Compris",
+  "app.ios_titel": "Ajouter à l’écran d’accueil",
+  "app.ios_hilfe": "Sur iPhone et iPad, cela se fait à la main, en trois étapes :",
+  "app.ios_1": "Touchez l’icône de partage en bas (carré avec une flèche vers le haut).",
+  "app.ios_1_ipad": "Touchez l’icône de partage en haut du navigateur (carré avec une flèche vers le haut).",
+  "app.ios_2": "Choisissez « Sur l’écran d’accueil ».",
+  "app.ios_3": "Touchez « Ajouter » en haut à droite."
 }

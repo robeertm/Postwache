@@ -1197,5 +1197,16 @@
   "u.schritt.plan": "Plan",
   "u.schritt.anwenden": "Anwenden",
   "u.schritt.zurueck": "Zurücknehmen",
-  "u.schritt.ordner": "Ordner aufräumen"
+  "u.schritt.ordner": "Ordner aufräumen",
+  "app.titel": "Postwache als App",
+  "app.hilfe": "Öffnet ohne Browserleiste, direkt vom Home-Bildschirm.",
+  "app.installieren": "Als App installieren",
+  "app.nicht_mehr": "Nicht mehr anzeigen",
+  "app.schliessen": "Verstanden",
+  "app.ios_titel": "Zum Home-Bildschirm hinzufügen",
+  "app.ios_hilfe": "Auf iPhone und iPad geht das nur von Hand, in drei Schritten:",
+  "app.ios_1": "Tippe unten auf das Teilen-Symbol (Quadrat mit Pfeil nach oben).",
+  "app.ios_1_ipad": "Tippe oben im Browser auf das Teilen-Symbol (Quadrat mit Pfeil nach oben).",
+  "app.ios_2": "Wähle „Zum Home-Bildschirm“.",
+  "app.ios_3": "Tippe oben rechts auf „Hinzufügen“."
 }
