@@ -1208,5 +1208,22 @@
   "app.ios_1": "Tippe unten auf das Teilen-Symbol (Quadrat mit Pfeil nach oben).",
   "app.ios_1_ipad": "Tippe oben im Browser auf das Teilen-Symbol (Quadrat mit Pfeil nach oben).",
   "app.ios_2": "Wähle „Zum Home-Bildschirm“.",
-  "app.ios_3": "Tippe oben rechts auf „Hinzufügen“."
+  "app.ios_3": "Tippe oben rechts auf „Hinzufügen“.",
+  "a.ds_nicht_eingerichtet": "DocuSort ist nicht eingerichtet.",
+  "a.ds_ausgeschaltet": "DocuSort ist ausgeschaltet.",
+  "a.nichts_ausgewaehlt": "Nichts ausgewählt.",
+  "a.pf_verbunden": "Verbunden — {adresse}. {probe}",
+  "a.pf_entfernt": "Entfernt. Der gelernte Stand bleibt erhalten — wer das Postfach wieder anlegt, ist sofort wieder da.",
+  "a.pf_an": "Eingeschaltet.",
+  "a.pf_ruht": "Ruht.",
+  "a.vorschlag_unvollstaendig": "Vorschlag unvollständig.",
+  "a.verworfen": "Verworfen.",
+  "a.kein_ha_token": "Kein HA-Token.",
+  "a.schalter_an": "Schalter an.",
+  "a.schalter_aus": "Schalter aus.",
+  "a.ha_antwortet": "HA antwortet {code}",
+  "a.lernlauf_sortieren": "Er ist im Lernlauf. Erst „Wirklich sortieren“ einschalten.",
+  "a.posteingang_leer": "Der Posteingang ist leer.",
+  "a.tg.test_text": "📬 Postwache funkt ab jetzt über {name}.",
+  "a.unbekannte_aktion": "Unbekannte Aktion."
 }

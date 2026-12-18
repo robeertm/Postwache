@@ -1208,5 +1208,22 @@
   "app.ios_1": "Tap the Share icon at the bottom (square with an arrow pointing up).",
   "app.ios_1_ipad": "Tap the Share icon at the top of the browser (square with an arrow pointing up).",
   "app.ios_2": "Choose “Add to Home Screen”.",
-  "app.ios_3": "Tap “Add” at the top right."
+  "app.ios_3": "Tap “Add” at the top right.",
+  "a.ds_nicht_eingerichtet": "DocuSort is not set up.",
+  "a.ds_ausgeschaltet": "DocuSort is switched off.",
+  "a.nichts_ausgewaehlt": "Nothing selected.",
+  "a.pf_verbunden": "Connected — {adresse}. {probe}",
+  "a.pf_entfernt": "Removed. What was learned is kept — whoever adds the mailbox again is back at once.",
+  "a.pf_an": "Switched on.",
+  "a.pf_ruht": "Resting.",
+  "a.vorschlag_unvollstaendig": "Suggestion incomplete.",
+  "a.verworfen": "Dismissed.",
+  "a.kein_ha_token": "No HA token.",
+  "a.schalter_an": "Switch on.",
+  "a.schalter_aus": "Switch off.",
+  "a.ha_antwortet": "HA answers {code}",
+  "a.lernlauf_sortieren": "It is in learning mode. Switch on “Really sort” first.",
+  "a.posteingang_leer": "The inbox is empty.",
+  "a.tg.test_text": "📬 Postwache now reports through {name}.",
+  "a.unbekannte_aktion": "Unknown action."
 }

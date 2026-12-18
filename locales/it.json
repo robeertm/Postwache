@@ -1208,5 +1208,22 @@
   "app.ios_1": "Tocca l’icona di condivisione in basso (quadrato con una freccia verso l’alto).",
   "app.ios_1_ipad": "Tocca l’icona di condivisione in alto nel browser (quadrato con una freccia verso l’alto).",
   "app.ios_2": "Scegli «Aggiungi a Home».",
-  "app.ios_3": "Tocca «Aggiungi» in alto a destra."
+  "app.ios_3": "Tocca «Aggiungi» in alto a destra.",
+  "a.ds_nicht_eingerichtet": "DocuSort non è configurato.",
+  "a.ds_ausgeschaltet": "DocuSort è disattivato.",
+  "a.nichts_ausgewaehlt": "Niente selezionato.",
+  "a.pf_verbunden": "Connesso — {adresse}. {probe}",
+  "a.pf_entfernt": "Rimosso. Quanto appreso resta conservato: riaggiungendo la casella si riparte subito.",
+  "a.pf_an": "Attivato.",
+  "a.pf_ruht": "In pausa.",
+  "a.vorschlag_unvollstaendig": "Suggerimento incompleto.",
+  "a.verworfen": "Scartato.",
+  "a.kein_ha_token": "Nessun token HA.",
+  "a.schalter_an": "Interruttore attivato.",
+  "a.schalter_aus": "Interruttore disattivato.",
+  "a.ha_antwortet": "HA risponde {code}",
+  "a.lernlauf_sortieren": "È in modalità apprendimento. Attiva prima «Ordina davvero».",
+  "a.posteingang_leer": "La posta in arrivo è vuota.",
+  "a.tg.test_text": "📬 Postwache ora avvisa tramite {name}.",
+  "a.unbekannte_aktion": "Azione sconosciuta."
 }

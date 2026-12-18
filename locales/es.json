@@ -1208,5 +1208,22 @@
   "app.ios_1": "Toca el icono de compartir abajo (cuadrado con una flecha hacia arriba).",
   "app.ios_1_ipad": "Toca el icono de compartir arriba en el navegador (cuadrado con una flecha hacia arriba).",
   "app.ios_2": "Elige «Añadir a pantalla de inicio».",
-  "app.ios_3": "Toca «Añadir» arriba a la derecha."
+  "app.ios_3": "Toca «Añadir» arriba a la derecha.",
+  "a.ds_nicht_eingerichtet": "DocuSort no está configurado.",
+  "a.ds_ausgeschaltet": "DocuSort está desactivado.",
+  "a.nichts_ausgewaehlt": "Nada seleccionado.",
+  "a.pf_verbunden": "Conectado — {adresse}. {probe}",
+  "a.pf_entfernt": "Eliminado. Lo aprendido se conserva: quien vuelva a añadir el buzón retoma al instante.",
+  "a.pf_an": "Activado.",
+  "a.pf_ruht": "En reposo.",
+  "a.vorschlag_unvollstaendig": "Sugerencia incompleta.",
+  "a.verworfen": "Descartado.",
+  "a.kein_ha_token": "Sin token de HA.",
+  "a.schalter_an": "Interruptor activado.",
+  "a.schalter_aus": "Interruptor desactivado.",
+  "a.ha_antwortet": "HA responde {code}",
+  "a.lernlauf_sortieren": "Está en modo de aprendizaje. Activa primero «Ordenar de verdad».",
+  "a.posteingang_leer": "La bandeja de entrada está vacía.",
+  "a.tg.test_text": "📬 Postwache avisa ahora a través de {name}.",
+  "a.unbekannte_aktion": "Acción desconocida."
 }

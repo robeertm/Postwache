@@ -812,7 +812,7 @@ def tg_zugang_speichern(d: dict) -> dict:
         req = urllib.request.Request(
             "https://api.telegram.org/bot%s/sendMessage" % tok,
             data=json.dumps({"chat_id": chat,
-                             "text": "\U0001F4EC Postwache funkt ab jetzt ueber %s." % name
+                             "text": txt("a.tg.test_text", name=name)
                              }).encode("utf-8"),
             headers={"Content-Type": "application/json"})
         urllib.request.urlopen(req, timeout=12).read()
@@ -916,7 +916,7 @@ def postfach_speichern(d: dict) -> dict:
                     "an": bool(d.get("an", (vorhanden or {}).get("an", True)))})
     liste = [e for e in liste if e["id"] != pid] + [eintrag]
     schreibe("postfaecher.json", {"liste": liste}, 0o600)
-    return {"ok": True, "text": "Verbunden — %s. %s" % (adresse, probe["text"]),
+    return {"ok": True, "text": txt("a.pf_verbunden", adresse=adresse, probe=probe["text"]),
             "id": pid}
 
 
@@ -934,8 +934,7 @@ def postfach_entfernen(d: dict) -> dict:
     if len(liste) == len(pf_liste()):
         return {"ok": False, "text": txt("a.pf_unbekannt")}
     schreibe("postfaecher.json", {"liste": liste}, 0o600)
-    return {"ok": True, "text": "Entfernt. Der gelernte Stand bleibt erhalten — "
-                                "wer das Postfach wieder anlegt, ist sofort wieder da."}
+    return {"ok": True, "text": txt("a.pf_entfernt")}
 
 
 def postfach_schalten(d: dict) -> dict:
@@ -949,7 +948,7 @@ def postfach_schalten(d: dict) -> dict:
         if e["id"] == pid:
             e["an"] = bool(d.get("an"))
     schreibe("postfaecher.json", {"liste": liste}, 0o600)
-    return {"ok": True, "text": "Eingeschaltet." if d.get("an") else "Ruht."}
+    return {"ok": True, "text": txt("a.pf_an") if d.get("an") else txt("a.pf_ruht")}
 
 
 # ── Judgement aid ────────────────────────────────────────────
@@ -1085,7 +1084,7 @@ def vorschlag_uebernehmen(d: dict) -> dict:
     absender = str(d.get("absender") or "").strip().lower()
     schublade = str(d.get("schublade") or "").strip()
     if not absender or (W and schublade not in W.SCHUBLADEN):
-        return {"ok": False, "text": "Vorschlag unvollstaendig."}
+        return {"ok": False, "text": txt("a.vorschlag_unvollstaendig")}
     ergebnis = einstellung_setzen({"absender_regel": {"adresse": absender,
                                                       "ziel": schublade}})
     pf_waehlen("")
@@ -1108,7 +1107,7 @@ def vorschlag_verwerfen(d: dict) -> dict:
             json.dump(v, fh, ensure_ascii=False, indent=1)
     except OSError:
         pass
-    return {"ok": True, "text": "Verworfen."}
+    return {"ok": True, "text": txt("a.verworfen")}
 
 
 def konfig_speichern(d: dict) -> dict:
@@ -1259,13 +1258,13 @@ def notaus_datei(an: bool) -> dict:
 def schalten(an: bool) -> dict:
     tok = token()
     if not tok:
-        return {"ok": False, "text": "Kein HA-Token."}
+        return {"ok": False, "text": txt("a.kein_ha_token")}
     try:
         api("/api/services/input_boolean/turn_%s" % ("on" if an else "off"), tok,
             data={"entity_id": SCHALTER})
-        return {"ok": True, "text": "Schalter %s." % ("an" if an else "aus")}
+        return {"ok": True, "text": txt("a.schalter_an") if an else txt("a.schalter_aus")}
     except urllib.error.HTTPError as e:
-        return {"ok": False, "text": "HA antwortet %s" % e.code}
+        return {"ok": False, "text": txt("a.ha_antwortet", code=e.code)}
     except Exception as e:
         return {"ok": False, "text": str(e)[:160]}
 
@@ -1328,7 +1327,7 @@ def aufraeumen(d: dict) -> dict:
     einst = W.einstellungen()
     if not einst.get("scharf"):
         return {"ok": False,
-                "text": "Er ist im Lernlauf. Erst „Wirklich sortieren\u201c einschalten."}
+                "text": txt("a.lernlauf_sortieren")}
     if os.path.exists(DISABLED):
         return {"ok": False, "text": txt("a.notaus_ist")}
     zug = W.zugang()
@@ -1341,7 +1340,7 @@ def aufraeumen(d: dict) -> dict:
             pf.m.select("INBOX", readonly=False)
             typ, dat = pf.m.uid("search", None, "ALL")
             if typ != "OK" or not dat or not dat[0]:
-                return {"ok": True, "text": "Der Posteingang ist leer."}
+                return {"ok": True, "text": txt("a.posteingang_leer")}
             uids = [int(x) for x in dat[0].split()][-grenze:]
             bewegt, gesehen, blieb = 0, 0, {}
             for uid in uids:
@@ -1674,7 +1673,7 @@ def ds_pruefen(_d=None) -> dict:
         return {"ok": False, "text": txt("a.kein_waechter")}
     ds, grund = W.ds_bereit()
     if ds is None:
-        return {"ok": False, "text": "DocuSort ist %s." % grund}
+        return {"ok": False, "text": _ds_grund(grund)}
     v = ds.version()
     if not v:
         return {"ok": False, "text": txt("a.ds_weg", fehler=ds.fehler or "?")}
@@ -1706,7 +1705,7 @@ def dokumente_stand(_d=None) -> dict:
         return {"ok": False, "text": txt("a.kein_waechter")}
     ds, grund = W.ds_bereit()
     if ds is None:
-        return {"ok": False, "text": "DocuSort ist %s." % grund}
+        return {"ok": False, "text": _ds_grund(grund)}
     idx = W.anhang_index()
     try:
         n = W.ds_stand_nachtragen(ds, idx, grenze=200)
@@ -1755,6 +1754,14 @@ def dokumente_nachtragen(d: dict) -> dict:
 DOK_SAMMEL_MAX = 60
 DOK_SAMMEL_FRIST = 150
 
+def _ds_grund(grund: str) -> str:
+    """Why DocuSort is not available, in the page's language. The watchman hands
+    back a short reason; the sentence is made here, from keys."""
+    if grund == "ausgeschaltet":
+        return txt("a.ds_ausgeschaltet")
+    return txt("a.ds_nicht_eingerichtet")
+
+
 def ds_klartext(stand: str) -> str:
     """A handover status in words. The same text the page shows on the mail is
     used — two lists for the same thing drift apart, and in the language nobody
@@ -1780,10 +1787,10 @@ def dokumente_geben(d: dict) -> dict:
         roh = [roh]
     schluessel = [str(x) for x in (roh or []) if x][:400]
     if not schluessel:
-        return {"ok": False, "text": "Nichts ausgewaehlt."}
+        return {"ok": False, "text": txt("a.nichts_ausgewaehlt")}
     ds, grund = W.ds_bereit()
     if ds is None:
-        return {"ok": False, "text": "DocuSort ist %s." % grund}
+        return {"ok": False, "text": _ds_grund(grund)}
     idx = W.anhang_index()
     eintraege = idx.get("eintraege") or {}
     # New handover notes are recognised by their timestamp: everything from NOW on
@@ -3021,7 +3028,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._sende(404, {"ok": False, "fehler": "not found"})
         name = self.path.rsplit("/", 1)[-1]
         if name not in AKTIONEN and name not in KLIENT_AKTIONEN:
-            return self._sende(404, {"ok": False, "text": "unbekannte Aktion"})
+            return self._sende(404, {"ok": False, "text": txt("a.unbekannte_aktion")})
         try:
             n = int(self.headers.get("Content-Length") or 0)
         except (TypeError, ValueError):

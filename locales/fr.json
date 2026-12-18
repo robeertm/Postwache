@@ -1208,5 +1208,22 @@
   "app.ios_1": "Touchez l’icône de partage en bas (carré avec une flèche vers le haut).",
   "app.ios_1_ipad": "Touchez l’icône de partage en haut du navigateur (carré avec une flèche vers le haut).",
   "app.ios_2": "Choisissez « Sur l’écran d’accueil ».",
-  "app.ios_3": "Touchez « Ajouter » en haut à droite."
+  "app.ios_3": "Touchez « Ajouter » en haut à droite.",
+  "a.ds_nicht_eingerichtet": "DocuSort n'est pas configuré.",
+  "a.ds_ausgeschaltet": "DocuSort est désactivé.",
+  "a.nichts_ausgewaehlt": "Rien de sélectionné.",
+  "a.pf_verbunden": "Connecté — {adresse}. {probe}",
+  "a.pf_entfernt": "Supprimé. L'état appris est conservé — en rajoutant la boîte, on retrouve tout aussitôt.",
+  "a.pf_an": "Activé.",
+  "a.pf_ruht": "En pause.",
+  "a.vorschlag_unvollstaendig": "Suggestion incomplète.",
+  "a.verworfen": "Écarté.",
+  "a.kein_ha_token": "Pas de jeton HA.",
+  "a.schalter_an": "Interrupteur activé.",
+  "a.schalter_aus": "Interrupteur désactivé.",
+  "a.ha_antwortet": "HA répond {code}",
+  "a.lernlauf_sortieren": "Il est en mode apprentissage. Activez d'abord « Trier pour de bon ».",
+  "a.posteingang_leer": "La boîte de réception est vide.",
+  "a.tg.test_text": "📬 Postwache vous écrit désormais via {name}.",
+  "a.unbekannte_aktion": "Action inconnue."
 }
