@@ -9,6 +9,14 @@ along the way rather than every single step.
 
 ## [Unreleased]
 
+## [5.40.0] - 2026-12-19
+
+### Fixed
+- Creating a new top-level folder in the mail view now puts it at the top of the folder tree instead of inside the inbox (the server's namespace is asked, not assumed). Missing parent levels of a path are created too, and a refused `CREATE` is reported.
+
+### Added
+- **Rules on the recipient address.** Mail sent to a given address (for example an alias of a catch-all domain) can be filed into a folder of your choice, whatever the sender. Exact address match over `To`, `Cc`, `Delivered-To` and `X-Envelope-To`; mail already waiting in the inbox and the catch folders is filed too, curated folders are never touched.
+
 ## [5.39.0] - 2026-12-18
 
 - Maintenance release; no change visible to users.

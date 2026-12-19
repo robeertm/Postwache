@@ -2276,6 +2276,32 @@ class Briefkasten(W.Postfach if W is not None else object):
         return {"ok": True, "alt": alt, "neu": neu, "mails": mails,
                 "kinder": len(kinder), "trenner": t}
 
+    def wurzel_praefix(self) -> str:
+        """Where does this server create a folder at the TOP level: at the root
+        (`""`) or inside the inbox (`"INBOX."`)?
+
+        🔑 ASKED (NAMESPACE), never assumed. If the server does not answer, the
+        existing folders decide: any folder beside INBOX that does not start with
+        `INBOX<sep>` proves the root; only inbox-children prove the prefix. Without
+        any evidence the root stands — a wrong root shows up at once as a folder
+        in the tree, a wrong „INBOX.“ silently builds a folder inside a folder.
+        """
+        try:
+            typ, daten = self.m.namespace()
+            if typ == "OK" and daten and daten[0]:
+                s = daten[0].decode("utf-8", "replace") if isinstance(daten[0], bytes) \
+                    else str(daten[0])
+                t = re.match(r'\(\("([^"]*)"', s)
+                if t:
+                    return t.group(1)
+        except Exception:
+            pass
+        kind = "INBOX" + self.trenner
+        andere = [o for o in self.ordner_liste() if o.upper() != "INBOX"]
+        if andere and all(o.startswith(kind) for o in andere):
+            return kind
+        return ""
+
     def ordner_neu(self, pfad: str, eltern: str = "") -> dict:
         """Create a folder — under the inbox, with the server's separator, and the
         name in modified UTF-7 so an umlaut arrives as an umlaut.
@@ -2300,10 +2326,30 @@ class Briefkasten(W.Postfach if W is not None else object):
             if voll in alle:
                 return {"ok": False, "text": txt("k.ordner_name_belegt")}
         else:
-            voll = "INBOX" + self.trenner + teil
+            # 🔴 5.40.0: a TOP-LEVEL folder belongs where the server's personal
+            #    namespace says — on this mailbox that is the ROOT, not INBOX.
+            #    The old fixed „INBOX.“ put every new top-level folder INSIDE the
+            #    inbox, where nobody looks for it.
+            voll = self.wurzel_praefix() + teil
+            if voll in self.ordner_liste():
+                return {"ok": False, "text": txt("k.ordner_name_belegt")}
         try:
-            self.m.create(self._zitat(voll))
-            self.m.subscribe(self._zitat(voll))
+            # Every missing level is created and subscribed — a path with a
+            # separator in it (`Firma.Bestellungen`) must not depend on the
+            # server making the parent on its own.
+            vorhanden = set(self.ordner_liste())
+            stufen = voll.split(self.trenner)
+            for i in range(1, len(stufen) + 1):
+                stufe = self.trenner.join(stufen[:i])
+                if stufe in vorhanden and i < len(stufen):
+                    continue
+                typ, _ = self.m.create(self._zitat(stufe))
+                if typ != "OK" and i == len(stufen):
+                    return {"ok": False, "text": txt("k.ordner_anlegen_nicht")}
+                try:
+                    self.m.subscribe(self._zitat(stufe))
+                except Exception:
+                    pass
         except Exception as e:
             log("Ordner anlegen gescheitert: %s" % _fehler_kurz(e))
             return {"ok": False, "text": klartext(e, "postfach")}

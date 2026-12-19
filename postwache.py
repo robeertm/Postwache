@@ -871,6 +871,10 @@ def einstellungen() -> dict:
         "regeln": fertig,
         "absender_regeln": (e.get("absender_regeln")
                             if isinstance(e.get("absender_regeln"), dict) else {}),
+        # 5.40.0: rules on the ADDRESS A MAIL WAS SENT TO (an alias of the
+        # catch-all domain), address → folder.
+        "empfaenger_regeln": (e.get("empfaenger_regeln")
+                              if isinstance(e.get("empfaenger_regeln"), dict) else {}),
     }
 
 
@@ -3645,6 +3649,50 @@ def absender_regel(einst: dict, adresse: str) -> str:
     return str((einst.get("absender_regeln") or {}).get((adresse or "").lower()) or "")
 
 
+# Where can the address a mail was sent to stand? dem Anbieter puts the alias of a
+# catch-all domain into `X-Envelope-To`; `Delivered-To` carries the main address,
+# and for newsletters or Bcc the alias is in NO visible recipient header at all.
+EMPFANG_KOEPFE = ("To", "Cc", "Delivered-To", "X-Envelope-To", "X-Original-To",
+                  "Envelope-To", "Resent-To")
+
+
+def empfaenger_adressen(msg) -> set:
+    """Every address the mail was addressed or delivered to, lower case.
+
+    Whole addresses only — `getaddresses` splits the header properly, so a display
+    name containing the word never counts, and neither does a longer address that
+    merely contains it."""
+    raus = set()
+    for k in EMPFANG_KOEPFE:
+        try:
+            werte = [str(x) for x in (msg.get_all(k) or [])]
+        except Exception:
+            werte = []
+        for _, a in email.utils.getaddresses(werte):
+            a = (a or "").strip().lower()
+            if a:
+                raus.add(a)
+    return raus
+
+
+def empfaenger_regel(einst: dict, msg) -> tuple:
+    """(folder, address) of the rule on the recipient address that applies to
+    this mail, else ("", "").
+
+    🔴 EXACT address, no part of it: `pruefprotokoll@…` is not
+    `pruefprotokoll2@…` and not `prüfprotokoll@…` (a different spelling is a
+    different mailbox on a catch-all). More than one rule matching → the
+    alphabetically first address wins, so the answer never depends on dict order."""
+    regeln = einst.get("empfaenger_regeln") or {}
+    if not regeln or msg is None:
+        return "", ""
+    da = empfaenger_adressen(msg)
+    for adr in sorted(regeln):
+        if str(adr).strip().lower() in da and regeln[adr]:
+            return str(regeln[adr]), str(adr).strip().lower()
+    return "", ""
+
+
 # ═══ Judgement aid: a language model, when one is configured ════════════════
 # The watchman itself stays mute — it classifies by fixed rules and costs
 # nothing. A model is only asked about what it cannot decide itself: mails that
@@ -4636,10 +4684,18 @@ def lauf_fuer_postfach(zug: dict, einst: dict, tok: str, t0: float) -> dict:
                     unklar += 1
 
                 # Where to? His own assignment beats the learned one.
-                eigen = absender_regel(einst, kopf["adresse"])
+                # 🔑 5.40.0: a rule on the ADDRESS THE MAIL WENT TO comes first —
+                #    it is the more specific statement („everything for this
+                #    alias belongs here“), whoever wrote it.
+                eigen, an_adr = empfaenger_regel(einst, msg)
                 if eigen:
-                    ziel, warum, sicher, darf_stufe = eigen, "Deine eigene Regel", 100, True
+                    ziel, warum, sicher, darf_stufe = (
+                        eigen, txt("w.ziel.empfaenger_regel", adresse=an_adr), 100, True)
                 else:
+                    eigen = absender_regel(einst, kopf["adresse"])
+                if eigen and not an_adr:
+                    ziel, warum, sicher, darf_stufe = eigen, "Deine eigene Regel", 100, True
+                elif not eigen:
                     ziel, warum, sicher, darf_stufe = ziel_finden(karte, kopf["adresse"])
 
                 eintrag = {"uid": uid, "klasse": klasse, "grund": urteil["grund"],

@@ -1225,5 +1225,9 @@
   "a.lernlauf_sortieren": "It is in learning mode. Switch on “Really sort” first.",
   "a.posteingang_leer": "The inbox is empty.",
   "a.tg.test_text": "📬 Postwache now reports through {name}.",
-  "a.unbekannte_aktion": "Unknown action."
+  "a.unbekannte_aktion": "Unknown action.",
+  "w.ziel.empfaenger_regel": "Your rule for mail sent to {adresse}",
+  "a.empfaenger_ungueltig": "That is not a complete address.",
+  "k.ordner_anlegen_nicht": "The server did not create the folder.",
+  "a.nach.titel_an": "Mail to {adresse} filed afterwards"
 }

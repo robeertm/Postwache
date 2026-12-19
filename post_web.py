@@ -356,6 +356,7 @@ def lage():
         "wichtiges_bleibt": bool(einst.get("wichtiges_bleibt")),
         "ablage": ablage_kurz(),
         "absender_regeln": einst.get("absender_regeln") or {},
+        "empfaenger_regeln": einst.get("empfaenger_regeln") or {},
         "statistik": st("statistik.json", {}),
         # 🔑 Only the short version from `out/dokumente.json` — the index itself
         # has tens of thousands of entries and has no business on a page that
@@ -551,7 +552,7 @@ def auffangorte(pf) -> list:
     return raus
 
 
-def nachziehen(adresse: str, ziel: str) -> dict:
+def nachziehen(adresse: str, ziel: str, art: str = "von") -> dict:
     """Send the post that is ALREADY there after its new target.
 
     🔑 Without this a freshly set rule has no effect: the Postwache does create
@@ -589,7 +590,16 @@ def nachziehen(adresse: str, ziel: str) -> dict:
                 typ, _ = pf.m.select(pf._zitat(ort), readonly=False)
                 if typ != "OK":
                     continue
-                typ, dat = pf.m.uid("search", None, "HEADER", "FROM", '"%s"' % adresse)
+                if art == "an":
+                    # 🔑 5.40.0: a rule on the address a mail was SENT TO — the alias
+                    #    can stand in any of these headers (dem Anbieter: X-Envelope-To).
+                    typ, dat = pf.m.uid(
+                        "search", None,
+                        'OR OR HEADER TO "%s" HEADER CC "%s" '
+                        'OR HEADER X-Envelope-To "%s" HEADER Delivered-To "%s"'
+                        % ((adresse,) * 4))
+                else:
+                    typ, dat = pf.m.uid("search", None, "HEADER", "FROM", '"%s"' % adresse)
                 if typ != "OK" or not dat or not dat[0]:
                     continue
                 for uid in [int(x) for x in dat[0].split()]:
@@ -604,7 +614,10 @@ def nachziehen(adresse: str, ziel: str) -> dict:
                     # moved, the address has to match EXACTLY — otherwise foreign
                     # post travels along just because it carries the name in its
                     # header.
-                    if (kopf.get("adresse") or "").lower() != adresse:
+                    if art == "an":
+                        if adresse not in W.empfaenger_adressen(msg):
+                            continue
+                    elif (kopf.get("adresse") or "").lower() != adresse:
                         continue
                     urteil = W.einordnen(kopf, text)
                     # The same bolts as in the watchman, at the same place — a
@@ -635,7 +648,9 @@ def nachziehen(adresse: str, ziel: str) -> dict:
     except Exception as e:
         return {"bewegt": 0, "text": " " + txt("a.nach.fehler", fehler=str(e)[:120])}
     if bewegt:
-        W.chronik("nachgezogen", titel=txt("a.nach.titel"),
+        W.chronik("nachgezogen",
+                  titel=(txt("a.nach.titel_an", adresse=adresse) if art == "an"
+                         else txt("a.nach.titel")),
                   detail=txt("a.nach.detail", n=bewegt, adresse=adresse, ziel=ziel))
     teile = []
     if bewegt:
@@ -1190,6 +1205,7 @@ def einstellung_setzen(d: dict) -> dict:
     # Remembers whether a sender rule CAME INTO BEING in this call. Has to be
     # preset — otherwise every ordinary save breaks with an UnboundLocalError.
     nachziehen_an = None
+    nachziehen_an_empf = None
     e = st("einstellungen.json", {})
     if not isinstance(e, dict):
         e = {}
@@ -1212,6 +1228,23 @@ def einstellung_setzen(d: dict) -> dict:
             r["melden"] = bool(d["regel"]["melden"])
             regeln[k] = r
             e["regeln"] = regeln
+    if "empfaenger" in d and isinstance(d["empfaenger"], dict):
+        # 5.40.0: a rule on the address a mail was SENT TO. Same discipline as the
+        # sender rule: only into a folder that really exists.
+        a = str(d["empfaenger"].get("adresse") or "").strip().lower()
+        ordner = str(d["empfaenger"].get("ordner") or "").strip()
+        er = e.get("empfaenger_regeln") if isinstance(e.get("empfaenger_regeln"), dict) else {}
+        if a and not re.fullmatch(r"[^@\s\"<>,;]+@[^@\s\"<>,;]+\.[^@\s\"<>,;]+", a):
+            return {"ok": False, "text": txt("a.empfaenger_ungueltig")}
+        if a and ordner:
+            bekannt = (st("ablage.json", {}) or {}).get("ordner") or {}
+            if ordner not in bekannt:
+                return {"ok": False, "text": txt("a.ordner_fehlt", ordner=ordner)}
+            er[a] = ordner
+            nachziehen_an_empf = (a, ordner)
+        elif a:
+            er.pop(a, None)
+        e["empfaenger_regeln"] = er
     if "absender" in d and isinstance(d["absender"], dict):
         a = str(d["absender"].get("adresse") or "").strip().lower()
         ordner = str(d["absender"].get("ordner") or "").strip()
@@ -1235,6 +1268,10 @@ def einstellung_setzen(d: dict) -> dict:
             ar.pop(a, None)
         e["absender_regeln"] = ar
     schreibe("einstellungen.json", e)
+    if nachziehen_an_empf:
+        mit = nachziehen(*nachziehen_an_empf, art="an")
+        return {"ok": True, "text": txt("a.gespeichert") + mit["text"],
+                "nachgezogen": int(mit.get("bewegt") or 0)}
     if nachziehen_an:
         mit = nachziehen(*nachziehen_an)
         return {"ok": True, "text": txt("a.gespeichert") + mit["text"],

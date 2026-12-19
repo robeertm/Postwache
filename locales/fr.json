@@ -1225,5 +1225,9 @@
   "a.lernlauf_sortieren": "Il est en mode apprentissage. Activez d'abord « Trier pour de bon ».",
   "a.posteingang_leer": "La boîte de réception est vide.",
   "a.tg.test_text": "📬 Postwache vous écrit désormais via {name}.",
-  "a.unbekannte_aktion": "Action inconnue."
+  "a.unbekannte_aktion": "Action inconnue.",
+  "w.ziel.empfaenger_regel": "Ta règle pour le courrier adressé à {adresse}",
+  "a.empfaenger_ungueltig": "Ce n'est pas une adresse complète.",
+  "k.ordner_anlegen_nicht": "Le serveur n'a pas créé le dossier.",
+  "a.nach.titel_an": "Courrier à {adresse} classé après coup"
 }

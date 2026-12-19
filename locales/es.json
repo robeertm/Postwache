@@ -1225,5 +1225,9 @@
   "a.lernlauf_sortieren": "Está en modo de aprendizaje. Activa primero «Ordenar de verdad».",
   "a.posteingang_leer": "La bandeja de entrada está vacía.",
   "a.tg.test_text": "📬 Postwache avisa ahora a través de {name}.",
-  "a.unbekannte_aktion": "Acción desconocida."
+  "a.unbekannte_aktion": "Acción desconocida.",
+  "w.ziel.empfaenger_regel": "Tu regla para el correo enviado a {adresse}",
+  "a.empfaenger_ungueltig": "Esa no es una dirección completa.",
+  "k.ordner_anlegen_nicht": "El servidor no creó la carpeta.",
+  "a.nach.titel_an": "Correo a {adresse} clasificado después"
 }

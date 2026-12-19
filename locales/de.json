@@ -1225,5 +1225,9 @@
   "a.lernlauf_sortieren": "Er ist im Lernlauf. Erst „Wirklich sortieren“ einschalten.",
   "a.posteingang_leer": "Der Posteingang ist leer.",
   "a.tg.test_text": "📬 Postwache funkt ab jetzt über {name}.",
-  "a.unbekannte_aktion": "Unbekannte Aktion."
+  "a.unbekannte_aktion": "Unbekannte Aktion.",
+  "w.ziel.empfaenger_regel": "Deine Regel für Post an {adresse}",
+  "a.empfaenger_ungueltig": "Das ist keine vollständige Adresse.",
+  "k.ordner_anlegen_nicht": "Der Server hat den Ordner nicht angelegt.",
+  "a.nach.titel_an": "Post an {adresse} nachsortiert"
 }
