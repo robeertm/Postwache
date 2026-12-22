@@ -3885,8 +3885,23 @@ def _maskiert(text: str) -> str:
     return _SCHLUESSEL_MUSTER.sub("[maskiert]", text or "")
 
 
+def _anhang_spur(msg) -> list:
+    """Name, size and SHA-256 of every attachment of an outgoing mail — never a
+    byte of content. Read from the finished message, so every attachment counts
+    (uploaded or forwarded)."""
+    raus = []
+    try:
+        for teil in msg.iter_attachments():
+            roh = teil.get_payload(decode=True) or b""
+            raus.append({"name": str(teil.get_filename() or "")[:120], "bytes": len(roh),
+                         "sha256": hashlib.sha256(roh).hexdigest()})
+    except Exception:                                # noqa: BLE001
+        pass
+    return raus[:40]
+
+
 def _sendeprotokoll(msg_id: str, empfaenger: list, betreff: str, roh: bytes,
-                    kopie: str, verwehrt: int, kanal: str) -> None:
+                    kopie: str, verwehrt: int, kanal: str, anhaenge=None) -> None:
     """🔑 5.29.0: one JSON line per mail that really left — time, Message-ID,
     recipients, a masked subject, size and SHA-256 of the whole mail, and whether
     the copy reached the sent folder. NEVER the body: a licence key in a reply is
@@ -3901,7 +3916,8 @@ def _sendeprotokoll(msg_id: str, empfaenger: list, betreff: str, roh: bytes,
             "an": sorted({str(a).lower() for a in empfaenger}),
             "betreff": _maskiert(betreff)[:200], "bytes": len(roh),
             "sha256": hashlib.sha256(roh).hexdigest(),
-            "kopie": kopie, "verwehrt": verwehrt}, ensure_ascii=False)
+            "kopie": kopie, "verwehrt": verwehrt,
+            **({"anhaenge": anhaenge} if anhaenge else {})}, ensure_ascii=False)
         with _PROTOKOLL_SCHLOSS:
             try:
                 if os.path.getsize(pfad) > 2 * 1024 * 1024:
@@ -3932,6 +3948,7 @@ def senden(d: dict) -> dict:
     if fehler:
         return {"ok": False, "text": fehler}
     fuer_ablage = msg.as_bytes()
+    anhang_spur = _anhang_spur(msg)
     msg_id = str(msg.get("Message-Id") or "")
     betreff_log = str(msg.get("Subject") or "")
     del msg["Bcc"]                  # a blind copy stays blind on the wire
@@ -3987,7 +4004,7 @@ def senden(d: dict) -> dict:
         if kopie_stand != "ok":
             nachwort.append(txt("k.kopie_fehl_ordner"))
     _sendeprotokoll(msg_id, empfaenger, betreff_log, fuer_ablage, kopie_stand,
-                    len(verwehrt or {}), str(d.get("kanal") or "seite"))
+                    len(verwehrt or {}), str(d.get("kanal") or "seite"), anhang_spur)
     quelle = d.get("quelle") if isinstance(d.get("quelle"), dict) else {}
     if quelle.get("uid"):
         # 🔑 5.32.0: a forward is marked forwarded ($Forwarded, the keyword every

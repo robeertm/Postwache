@@ -221,11 +221,14 @@ def _bauplan(roh: bytes) -> str:
     text, pdf = _teil(roh, "1"), _teil(roh, "2")
     name = re.search(rb'filename="([^"]+)"', rumpf)
     name = name.group(1).decode("utf-8", "replace") if name else "anhang.pdf"
+    # The second part's own type (a PDF unless the mail says otherwise).
+    arten = re.findall(rb"(?im)^Content-Type:\s*([a-z]+)/([a-z0-9.+-]+)", rumpf)
+    haupt, unter = (arten[1] if len(arten) > 1 else (b"application", b"pdf"))
     return ('(("TEXT" "PLAIN" ("CHARSET" "utf-8") NIL NIL "8BIT" %d %d NIL NIL NIL NIL)'
-            '("APPLICATION" "PDF" ("NAME" "%s") NIL NIL "7BIT" %d NIL '
+            '("%s" "%s" ("NAME" "%s") NIL NIL "7BIT" %d NIL '
             '("ATTACHMENT" ("FILENAME" "%s")) NIL NIL) "MIXED" ("BOUNDARY" "%s") NIL NIL NIL)'
-            % (len(text), text.count(b"\n"), name, len(pdf), name,
-               grenze.group(1).decode("ascii", "replace")))
+            % (len(text), text.count(b"\n"), haupt.decode().upper(), unter.decode().upper(),
+               name, len(pdf), name, grenze.group(1).decode("ascii", "replace")))
 
 
 def _passt(n: "Nachricht", kriterien: list) -> bool:

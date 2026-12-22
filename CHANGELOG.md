@@ -9,6 +9,13 @@ along the way rather than every single step.
 
 ## [Unreleased]
 
+## [5.41.0] - 2026-12-22
+
+### Added
+- **Scoped keys for the reader's two doors** (`lesezugang.py neu-bereich <name> lesen|aktion --ordner … [--absender …] [--pf …]`, `aus-bereich`). A scoped key sees only its folders — list, mail text, state and attachments — checked against where the mail lies now; anything outside is „not found“. Other mailboxes or folders, the invoice hand-over and deleting are 403 for it. `pf=` and `ordner=` also narrow the answers of the unscoped keys.
+- **`POST /api/lesezugang/anhang`** (action door): the plain text of one `text/plain` attachment, at most 64 KB, never from a mail suspected of phishing, read-only (the mail stays unread).
+- **Sending with attachments**: `anhaenge` takes up to ten PDF, XML or plain-text files (5 MB each, the mailbox limit in total, content checked against the declared type); a scoped key sends from one of its own addresses (`von`) and into the mailbox it names (`pf`). The send log now records name, size and SHA-256 of every attachment, never the content.
+
 ## [5.40.0] - 2026-12-19
 
 ### Fixed

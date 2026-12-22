@@ -14,7 +14,34 @@ And, behind a SECOND door with a key of its own, two actions for the same reader
     Authorization: Bearer <action token>     or {"message_ids": ["<id>", ...]}
 
     POST /api/lesezugang/senden          {"art": "antwort"|"weiterleiten"|"neu",
-    Authorization: Bearer <action token>  "message_id", "an", "kopie", "betreff", "text"}
+    Authorization: Bearer <action token>  "message_id", "an", "kopie", "betreff", "text",
+                                          "pf", "von", "anhaenge": [{"name", "typ", "inhalt_b64"}]}
+
+    POST /api/lesezugang/anhang          {"message_id", "pf", "index"}   (5.41.0: text/plain, <= 64 KB)
+    Authorization: Bearer <action token>
+
+🔑 SCOPED KEYS (since 5.41.0): A KEY THAT CAN SEE ONE FOLDER AND NOTHING ELSE
+
+A second program (say, a shop that has to read its own orders and answer them)
+must not get what the personal assistant gets. A *scope* is a named pair of keys
+(one per door) plus what they may touch: `ordner` (folders, as the page shows
+them, `Shop/Orders`; `Name/*` = that folder and everything below it),
+`pf` (mailboxes, default: the first one) and `absender` (own addresses a send
+may come from). Made in a shell inside the container:
+
+    python3 lesezugang.py neu-bereich <name> lesen|aktion --ordner A,B [--absender x@d] [--pf id]
+
+Only the SHA-256 of each key is stored (`lesezugang_bereiche.json`, 0600), the
+token is printed once. What a scoped key cannot do, ever: see a mail outside its
+folders (list, text, state, attachment: an out-of-scope message is „not found",
+never „forbidden" — it does not even confirm that the mail exists), ask another
+mailbox (403), read the invoice hand-over (403), delete (403), or send from an
+address that is not in its `absender` list. The folder is checked against where
+the mail lies NOW, not where the watchman once filed it.
+
+The query takes `pf=<mailbox id>` and `ordner=<folder>` (repeatable) as a
+narrowing filter for every key; a scoped key asking for what it has no right to
+is answered 403.
 
 🔴 WHAT THE LIST CAN SEE — AND SAYS SO (since 5.35.0)
 
@@ -140,6 +167,7 @@ protection is the token.
 """
 from __future__ import annotations
 
+import base64
 import email.utils
 import hashlib
 import hmac
@@ -170,6 +198,12 @@ MAIL_PFAD = "/api/lesezugang/mail"          # read door: one mail with its text
 ZUSTAND_PFAD = "/api/lesezugang/zustand"    # read door: where is it NOW, read or not (5.34.0)
 ZUSTAND_MAX = 25                # most Message-IDs one state request may name
 SENDEN_PFAD = "/api/lesezugang/senden"      # action door: reply, forward, new
+ANHANG_PFAD = "/api/lesezugang/anhang"      # action door: one text attachment (5.41.0)
+BEREICHE_DATEI = "lesezugang_bereiche.json"   # scoped keys (5.41.0): hashes + what they may touch
+ANHANG_LESEN_MAX = 64 * 1024    # largest attachment the door hands out (decoded)
+ANHANG_JE_MAX = 5 * 1024 * 1024  # largest attachment one send may carry (decoded)
+ANHAENGE_MAX = 10               # most attachments one send may carry
+ANHANG_TYPEN = {"application/pdf": b"%PDF-", "application/xml": b"", "text/plain": b""}
 AKTION_MAX = 25                 # most mails one action request may name
 AKTION_KOERPER = 64 * 1024      # largest action request body accepted
 TEXT_MAX = 20000                # longest mail text the read door hands out
@@ -197,6 +231,10 @@ RANG = {
 
 FEHLER = {400: "bad request", 401: "unauthorized", 403: "forbidden", 404: "not found",
           413: "too large", 429: "slow down"}
+(VERBOTEN, KEIN_ANHANG, ANHANG_TYP, ANHANG_ZU_GROSS, ANHANG_KAPUTT, ZU_VIELE_ANHAENGE,
+ PF_UNBEKANNT, GESPERRT) = (
+    "forbidden", "no such attachment", "attachment type not allowed", "attachment too large",
+    "bad attachment", "too many attachments", "unknown mailbox", "blocked")
 
 # What the action door may answer per mail — nothing else.
 VERSCHOBEN, NICHT_DA, SCHON_IM_KORB, KEIN_KORB, KEIN_MOVE, FEHLGESCHLAGEN = (
@@ -213,7 +251,9 @@ VERSCHOBEN, NICHT_DA, SCHON_IM_KORB, KEIN_KORB, KEIN_MOVE, FEHLGESCHLAGEN = (
     "send failed", "too many ids")
 # … and the HTTP code each one is answered with (anything unlisted: 400).
 FEHLER_CODE = {MAIL_FEHLT: 404, IM_KORB: 404, UNERREICHBAR: 502, KEIN_SMTP: 503,
-               KEIN_POSTFACH: 503, GRENZE: 429, NICHT_GESENDET: 502}
+               KEIN_POSTFACH: 503, GRENZE: 429, NICHT_GESENDET: 502,
+               VERBOTEN: 403, KEIN_ANHANG: 404, ANHANG_TYP: 415, ANHANG_ZU_GROSS: 413,
+               ANHANG_KAPUTT: 400, ZU_VIELE_ANHAENGE: 400, PF_UNBEKANNT: 404, GESPERRT: 403}
 
 _FEHLVERSUCHE: list = []
 _F_SCHLOSS = threading.Lock()
@@ -252,8 +292,13 @@ def _anlegen(datei: str) -> str:
     """Make a new token, store only its hash, return it ONCE."""
     import secrets
     wort = secrets.token_urlsafe(32)
-    satz = {"sha256": hashlib.sha256(wort.encode()).hexdigest(),
-            "angelegt": datetime.now().isoformat(timespec="seconds")}
+    _schreiben(datei, {"sha256": hashlib.sha256(wort.encode()).hexdigest(),
+                       "angelegt": datetime.now().isoformat(timespec="seconds")})
+    return wort
+
+
+def _schreiben(datei: str, satz: dict) -> None:
+    """Write a key file: 0600, owned by the owner of the state folder."""
     ziel = _pfad(datei)
     os.makedirs(os.path.dirname(ziel), exist_ok=True)
     tmp = ziel + ".tmp"
@@ -270,7 +315,6 @@ def _anlegen(datei: str) -> str:
     except (OSError, AttributeError):
         pass
     os.replace(tmp, ziel)
-    return wort
 
 
 def _entfernen(datei: str) -> None:
@@ -364,6 +408,136 @@ def pruefen_aktion(kopf: str, ip: str) -> int:
     """The action door: only the action key opens it. Same network list, same
     brake (one shared count of wrong tokens for both doors)."""
     return _pruefen(kopf, ip, AKTION_DATEI, DATEI)
+
+
+# ── Scoped keys: one folder, one mailbox, one sender — and nothing else ──────
+_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
+
+
+def _bereiche() -> dict:
+    d = _lesen(BEREICHE_DATEI).get("bereiche")
+    return d if isinstance(d, dict) else {}
+
+
+def _ordner_norm(roh: str) -> str:
+    """A folder as the page shows it, for comparing: `/` as separator, no
+    surrounding blanks or slashes, lower case."""
+    return str(roh or "").replace("\\", "/").strip().strip("/").lower()
+
+
+def neu_bereich(name: str, tuer: str, ordner, absender=(), pf=()) -> str:
+    """A key of a SCOPE for one door (`lesen` or `aktion`): the token is returned
+    ONCE, only its hash is stored. The scope (`ordner`, `absender`, `pf`) is
+    shared by both doors of the same name; a second call changes it and rotates
+    that door's key only."""
+    name = (name or "").strip().lower()
+    if not _NAME.fullmatch(name):
+        raise ValueError("bad scope name")
+    if tuer not in ("lesen", "aktion"):
+        raise ValueError("door must be lesen or aktion")
+    ordner = [o for o in (_ordner_norm(x) for x in ordner or []) if o]
+    if not ordner or any(o in ("*", "/*") for o in ordner):
+        raise ValueError("a scope needs at least one folder")
+    import secrets
+    wort = secrets.token_urlsafe(32)
+    alle = _bereiche()
+    satz = alle.get(name) if isinstance(alle.get(name), dict) else {}
+    satz.update({tuer: hashlib.sha256(wort.encode()).hexdigest(), "ordner": ordner,
+                 "absender": [a.strip().lower() for a in absender or [] if a.strip()],
+                 "pf": [p.strip() for p in pf or [] if p.strip()],
+                 "angelegt": datetime.now().isoformat(timespec="seconds")})
+    alle[name] = satz
+    _schreiben(BEREICHE_DATEI, {"bereiche": alle})
+    return wort
+
+
+def aus_bereich(name: str) -> bool:
+    alle = _bereiche()
+    if (name or "").strip().lower() not in alle:
+        return False
+    alle.pop((name or "").strip().lower())
+    if alle:
+        _schreiben(BEREICHE_DATEI, {"bereiche": alle})
+    else:
+        _entfernen(BEREICHE_DATEI)
+    return True
+
+
+def _bereich_satz(name: str, b: dict) -> dict:
+    return {"name": name, "ordner": list(b.get("ordner") or []),
+            "absender": list(b.get("absender") or []), "pf": list(b.get("pf") or [])}
+
+
+def pruefen_bereich(kopf: str, ip: str, tuer: str) -> tuple:
+    """(code, scope) for one door (`lesen` or `aktion`). Scope None = the
+    unscoped key of that door (what `pruefen`/`pruefen_aktion` open as well).
+
+    🔴 The same rules as `_pruefen`, widened by the scoped keys: a token that
+    also matches a key of the OTHER door — main or scoped — opens neither, and
+    one shared brake counts wrong tokens for every key."""
+    datei, andere = (DATEI, AKTION_DATEI) if tuer == "lesen" else (AKTION_DATEI, DATEI)
+    gespeichert = _lesen(datei).get("sha256") or ""
+    fremd_tuer = "aktion" if tuer == "lesen" else "lesen"
+    bs = _bereiche()
+    eigene = {n: b for n, b in bs.items() if isinstance(b, dict) and b.get(tuer)}
+    if not gespeichert and not eigene:
+        return 404, None
+    if not quelle_erlaubt(ip):
+        return 403, None
+    jetzt = time.time()
+    with _F_SCHLOSS:
+        _FEHLVERSUCHE[:] = [t for t in _FEHLVERSUCHE if jetzt - t < BREMSE_S]
+        if len(_FEHLVERSUCHE) >= BREMSE_N:
+            return 429, None
+    kopf = (kopf or "").strip()
+    wort = kopf[7:].strip() if kopf[:7].lower() == "bearer " else ""
+    if wort:
+        h = hashlib.sha256(wort.encode()).hexdigest()
+        fremde = [_lesen(andere).get("sha256") or ""] + [
+            b.get(fremd_tuer) or "" for b in bs.values() if isinstance(b, dict)]
+        if not any(f and hmac.compare_digest(h, f) for f in fremde):
+            if gespeichert and hmac.compare_digest(h, gespeichert):
+                return 200, None
+            for n, b in eigene.items():
+                if hmac.compare_digest(h, b[tuer]):
+                    return 200, _bereich_satz(n, b)
+    with _F_SCHLOSS:
+        _FEHLVERSUCHE.append(jetzt)
+    return 401, None
+
+
+def _ordner_frei(bereich, ordner: str) -> bool:
+    """May this scope see a mail that lies in `ordner` (the server's name)?"""
+    if not bereich:
+        return True
+    name = _ordner_norm(_anzeige(ordner))
+    for o in bereich.get("ordner") or []:
+        if o == name or (o.endswith("/*") and (name == o[:-2] or name.startswith(o[:-1]))):
+            return True
+    return False
+
+
+def _pfs_frei(bereich) -> list:
+    """The mailboxes this scope may ask: its `pf` list, by default the first."""
+    alle = [p["id"] for p in W.postfaecher()]
+    if not bereich:
+        return alle
+    return [p for p in alle if p in (bereich.get("pf") or alle[:1])]
+
+
+def _pf_wahl(abfrage, bereich) -> tuple:
+    """([mailbox ids to ask], error) for a query/body that may carry `pf`."""
+    wunsch = abfrage.get("pf") if isinstance(abfrage, dict) else None
+    if isinstance(wunsch, list):
+        wunsch = wunsch[0] if wunsch else None
+    frei = _pfs_frei(bereich)
+    if wunsch in (None, ""):
+        return frei, ""
+    if bereich and wunsch not in frei:
+        return [], VERBOTEN
+    if wunsch not in [p["id"] for p in W.postfaecher()]:
+        return [], PF_UNBEKANNT
+    return [wunsch], ""
 
 
 # ── What the watchman wrote down ──────────────────────────────────────────────
@@ -557,8 +731,20 @@ def _grenzen(tage: int, suche: bool, hoechstens: int, im_fenster: int, nach_filt
     }
 
 
-def mails(abfrage: dict) -> dict:
-    """`abfrage` is what `urllib.parse.parse_qs` made of the query."""
+def mails(abfrage: dict, bereich=None) -> dict:
+    """`abfrage` is what `urllib.parse.parse_qs` made of the query. `bereich`
+    is the scope of a scoped key (None = the unscoped key)."""
+    pfs, fehler = _pf_wahl(abfrage, bereich)
+    if fehler:
+        return {"ok": False, "fehler": fehler}
+    # `ordner=` narrows. A scoped key asking for a folder outside its scope is
+    # refused outright (403) — not answered with an empty list.
+    gewollt = [_ordner_norm(x) for x in abfrage.get("ordner") or [] if _ordner_norm(x)]
+    if bereich and any(not _ordner_frei(bereich, o) for o in gewollt):
+        return {"ok": False, "fehler": VERBOTEN}
+
+    ort_ok = lambda ordner: (_ordner_frei(bereich, ordner)          # noqa: E731
+                             and (not gewollt or _ordner_norm(_anzeige(ordner)) in gewollt))
     suche = ((abfrage.get("suche") or [""])[0] or "").strip()[:80]
     tage = _zahl(abfrage, "tage", 1, 365 if suche else 14, 90 if suche else 3)
     hoechstens = _zahl(abfrage, "max", 1, 50, 20)
@@ -570,6 +756,8 @@ def mails(abfrage: dict) -> dict:
     raus, gesamt = [], 0
     for pf in W.postfaecher():
         pid = pf["id"]
+        if pid not in pfs:
+            continue
         eintraege = []
         alle = _koepfe(pid)
         # 🔑 5.31.0: with a search word the index is asked too — it knows the
@@ -581,7 +769,7 @@ def mails(abfrage: dict) -> dict:
         #    not listed, and the trash folder is never handed to `_stand`.
         korb = _korb(pid) if alle else ""
         for e in alle:
-            if _ist_korb(_ordner_von(e), korb):
+            if _ist_korb(_ordner_von(e), korb) or not ort_ok(_ordner_von(e)):
                 continue
             try:
                 wann = datetime.fromisoformat(_zeit(e))
@@ -612,8 +800,8 @@ def mails(abfrage: dict) -> dict:
             mid = (k.get("message_id") or "").strip()
             ort = _ordner_von(e)
             jetzt_da = stand["mails"].get(mid) if mid else None
-            if jetzt_da and _ist_korb(jetzt_da["ordner"], korb):
-                continue
+            if jetzt_da and (_ist_korb(jetzt_da["ordner"], korb) or not ort_ok(jetzt_da["ordner"])):
+                continue          # in the trash, or moved out of what this reader may see
             if jetzt_da:
                 gelesen, im_postfach, ort = jetzt_da["gelesen"], True, jetzt_da["ordner"]
             elif ort in stand["ordner"]:
@@ -743,13 +931,16 @@ def _bekannt(gefragt: list) -> dict:
     return wo
 
 
-def loeschen(body: dict) -> dict:
+def loeschen(body: dict, bereich=None) -> dict:
     """Move the named mails into the trash — and only that.
 
     `body`: {"message_id": "<id>"} or {"message_ids": [...]} (at most
     AKTION_MAX). An "ordner" hint is ignored on purpose: where a mail lies is
     found out live, never taken from the caller or from an old pointer.
-    🔴 Without a Message-ID confirmed live, nothing is deleted."""
+    🔴 Without a Message-ID confirmed live, nothing is deleted. A scoped key
+    never deletes (403): its rights end at reading its folders and sending."""
+    if bereich:
+        return {"ok": False, "fehler": VERBOTEN}
     body = body if isinstance(body, dict) else {}
     roh = body.get("message_ids") if "message_ids" in body else [body.get("message_id")]
     if not isinstance(roh, list):
@@ -823,7 +1014,7 @@ def loeschen(body: dict) -> dict:
 
 
 # ── One mail, found live and read on a connection that cannot write ──────────
-def _live(mid: str, mit_kopf: bool = False) -> tuple:
+def _live(mid: str, mit_kopf: bool = False, bereich=None, teil=None) -> tuple:
     """(pf id, error, folder, mail record) for one Message-ID — error "" = found.
 
     🔴 Its own connection with `schreiben=False`: every folder is opened with
@@ -834,6 +1025,10 @@ def _live(mid: str, mit_kopf: bool = False) -> tuple:
     if mid not in wo:
         return "", MAIL_FEHLT, "", {}
     pid, eintraege = wo[mid]
+    # 🔴 A scoped key: a mail of another mailbox, or one that lies outside its
+    #    folders NOW, is „not found" — and its body is never fetched.
+    if bereich and pid not in _pfs_frei(bereich):
+        return pid, MAIL_FEHLT, "", {}
     try:
         korb = _korb(pid)
         zug = KL._zugang(pid)
@@ -843,10 +1038,19 @@ def _live(mid: str, mit_kopf: bool = False) -> tuple:
             ergebnis, ordner, uids = _orten(k, mid, eintraege, korb, korb_ansehen=False)
             if ergebnis:
                 return pid, (IM_KORB if ergebnis == SCHON_IM_KORB else MAIL_FEHLT), "", {}
+            if not _ordner_frei(bereich, ordner):
+                return pid, MAIL_FEHLT, "", {}
             m = k.mail(ordner, uids[0], bilder=False)
             if m and mit_kopf:
                 # Same connection, folder still open with EXAMINE: PEEK only.
                 m["_kopf_roh"] = k.kopf_roh(ordner, uids[0])
+            if m and teil is not None:
+                a, fehler = _anhang_wahl(m, teil, eintraege)
+                if fehler:
+                    return pid, fehler, "", {}
+                # Same connection, same folder: BODY.PEEK of this one part.
+                m["_teil"] = k.teil_holen(int(m.get("uid") or uids[0]), a["t"], a["k"])
+                m["_teil_a"] = a
     except Exception as e:
         W.log("Lesezugang: Mail nicht lesbar: %s" % type(e).__name__)
         return pid, UNERREICHBAR, "", {}
@@ -859,7 +1063,7 @@ def _live(mid: str, mit_kopf: bool = False) -> tuple:
 UNGELESEN, GELESEN, WEG, UNBEKANNT = "ungelesen", "gelesen", "weg", "unbekannt"
 
 
-def zustand(abfrage: dict) -> dict:
+def zustand(abfrage: dict, bereich=None) -> dict:
     """The state of up to ZUSTAND_MAX mails, asked of the server RIGHT NOW.
 
     `GET /api/lesezugang/zustand?message_id=<id>&message_id=<id>` (read key).
@@ -885,12 +1089,15 @@ def zustand(abfrage: dict) -> dict:
     wo = _bekannt(gefragt)
     pfs = W.postfaecher()
     erster = pfs[0]["id"] if pfs else ""
+    frei = _pfs_frei(bereich)
     gruppen: dict = {}
     for mid in gefragt:
         pid, eintraege = wo.get(mid, (erster, []))
         gruppen.setdefault(pid, []).append((mid, eintraege))
     raus = {}
     for pid, liste in gruppen.items():
+        if pid not in frei:
+            continue                      # stays „unbekannt": no word about it
         try:
             korb = _korb(pid)
             zug = KL._zugang(pid)
@@ -898,7 +1105,7 @@ def zustand(abfrage: dict) -> dict:
                 raise RuntimeError("no mailbox")
             with KL.Briefkasten(zug, schreiben=False) as k:
                 for mid, eintraege in liste:
-                    raus[mid] = _zustand_eins(k, mid, eintraege, korb)
+                    raus[mid] = _zustand_eins(k, mid, eintraege, korb, bereich)
         except Exception as e:
             W.log("Lesezugang: Zustand nicht lesbar: %s" % type(e).__name__)
         for mid, _ in liste:
@@ -911,13 +1118,15 @@ def zustand(abfrage: dict) -> dict:
             "stand": datetime.now().astimezone().isoformat(timespec="seconds"), "zustaende": raus}
 
 
-def _zustand_eins(k, mid: str, eintraege: list, korb: str) -> dict:
+def _zustand_eins(k, mid: str, eintraege: list, korb: str, bereich=None) -> dict:
     """One mail → {"zustand", "ordner"} on an open read-only connection."""
     try:
         ergebnis, ordner, uids = _orten(k, mid, eintraege, korb, korb_ansehen=False)
         if ergebnis:
             # The watchman knew it; it is in the trash or in no folder it could be in.
             return {"zustand": WEG if eintraege else UNBEKANNT, "ordner": ""}
+        if not _ordner_frei(bereich, ordner):
+            return {"zustand": UNBEKANNT, "ordner": ""}
         satz = k.koepfe(uids[:1]).get(uids[0]) or {}
         return {"zustand": GELESEN if satz.get("gelesen") else UNGELESEN, "ordner": _anzeige(ordner)}
     except Exception as e:
@@ -1104,7 +1313,7 @@ def _antwort_an(m: dict) -> list:
     return [a for a in liste if _ADRESSE.fullmatch(a)][:SENDEN_EMPF_MAX]
 
 
-def mail(abfrage: dict) -> dict:
+def mail(abfrage: dict, bereich=None) -> dict:
     """ONE mail with its text — the read door, read key only.
 
     `abfrage` is what `urllib.parse.parse_qs` made of the query; it takes
@@ -1114,7 +1323,12 @@ def mail(abfrage: dict) -> dict:
     mid = _mid_sauber((abfrage.get("message_id") or [""])[0])
     if not mid:
         return {"ok": False, "fehler": KEINE_ID}
-    pid, fehler, ordner, m = _live(mid, mit_kopf=True)
+    pfs, fehler = _pf_wahl(abfrage, bereich)
+    if fehler:
+        return {"ok": False, "fehler": fehler, "message_id": mid}
+    pid, fehler, ordner, m = _live(mid, mit_kopf=True, bereich=bereich)
+    if not fehler and pid not in pfs:
+        fehler = MAIL_FEHLT
     # The outcome only: no subject, no sender, no Message-ID.
     W.log("Lesezugang: eine Mail angefragt, %s" % (fehler or "geliefert"))
     if fehler:
@@ -1169,6 +1383,127 @@ def _verlauf(pid: str, ordner: str, m: dict) -> list:
     return raus
 
 
+# ── One text attachment: behind the action door, never behind the read door ──
+def _anhang_wahl(m: dict, index, eintraege: list) -> tuple:
+    """(attachment record, error) — which attachment of this mail may be handed
+    out. 🔴 Only `text/plain`, only a small one, and NEVER out of a mail the
+    watchman (or the page's own check) suspects of phishing."""
+    liste = (m.get("anhaenge") or [])[:20]
+    if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < len(liste):
+        return None, KEIN_ANHANG
+    if m.get("phishing") or any((e or {}).get("phishing") for e in eintraege or []):
+        return None, GESPERRT
+    a = liste[index]
+    if str(a.get("m") or "").split(";")[0].strip().lower() != "text/plain":
+        return None, ANHANG_TYP
+    # The declared size is the ENCODED size: base64 grows by a third, quoted-printable
+    # by up to three times. Beyond that the part is not even fetched.
+    if int(a.get("b") or 0) > 3 * ANHANG_LESEN_MAX:
+        return None, ANHANG_ZU_GROSS
+    return a, ""
+
+
+def anhang(body: dict, bereich=None) -> dict:
+    """`POST /api/lesezugang/anhang` {"message_id", "pf" (optional), "index"} —
+    the plain text of ONE attachment, at most ANHANG_LESEN_MAX bytes.
+
+    `index` counts the attachments exactly as `mail` lists them (`anhaenge`,
+    `kopf.anhaenge`). Fetched with BODY.PEEK on the read-only connection: the
+    mail stays unread. The text is FOREIGN TEXT like the mail's own (`fremdtext`)."""
+    body = body if isinstance(body, dict) else {}
+    mid = _mid_sauber(body.get("message_id"))
+    if not mid:
+        return {"ok": False, "fehler": KEINE_ID}
+    pfs, fehler = _pf_wahl(body, bereich)
+    if fehler:
+        return {"ok": False, "fehler": fehler, "message_id": mid}
+    index = body.get("index")
+    pid, fehler, ordner, m = _live(mid, bereich=bereich, teil=index)
+    if not fehler and pid not in pfs:
+        fehler = MAIL_FEHLT
+    roh = m.get("_teil") or b""
+    if not fehler and len(roh) > ANHANG_LESEN_MAX:
+        fehler = ANHANG_ZU_GROSS
+    if not fehler and not roh and int((m.get("_teil_a") or {}).get("b") or 0) > 0:
+        fehler = UNERREICHBAR
+    # The outcome only: no subject, no name, no Message-ID.
+    W.log("Lesezugang: ein Anhang angefragt, %s" % (fehler or "geliefert"))
+    if fehler:
+        return {"ok": False, "fehler": fehler, "message_id": mid}
+    try:
+        text = roh.decode("utf-8")
+    except UnicodeDecodeError:
+        text = roh.decode("cp1252", "replace")
+    text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text.replace("\r\n", "\n").replace("\r", "\n"))
+    return {"ok": True, "fassung": _version(), "message_id": mid, "index": index,
+            "name": str(m["_teil_a"].get("n") or "")[:120], "typ": "text/plain",
+            "bytes": len(roh), "text": text, "fremdtext": True}
+
+
+def _anhang_name(x) -> str:
+    """A file name as one plain word: no path, no control or shell characters."""
+    if not isinstance(x, str):
+        return ""
+    x = x.replace("\\", "/").split("/")[-1]
+    return re.sub(r"[\x00-\x1f\x7f\"<>|:*?]", "", x).strip().strip(".")[:120]
+
+
+def senden_koerper_max() -> int:
+    """The largest send request body: the mailbox's attachment limit, base64'd,
+    plus room for the text. Everything else keeps AKTION_KOERPER."""
+    einst = KL.einstellungen() if KL is not None else {}
+    grenze = min(int(einst.get("anhang_grenze") or 25) * 1024 * 1024, KL.MAX_ANHANG if KL is not None else 25 << 20)
+    return grenze // 3 * 4 + 4 * SENDEN_TEXT_MAX + 64 * 1024
+
+
+def _anhaenge_pruefen(roh) -> tuple:
+    """([attachments for `klient.senden`], error) out of the caller's list
+    `[{"name", "typ", "inhalt_b64"}]`.
+
+    🔴 A closed list: PDF, XML or plain text, each at most ANHANG_JE_MAX, all
+    together within the mailbox's own attachment limit, at most ANHAENGE_MAX.
+    What is declared must also be what it is (a PDF starts with `%PDF-`, XML with
+    `<`, text has no NUL byte): a program that sends „text/plain" for something
+    else is refused, not corrected. One bad attachment refuses the whole send."""
+    if roh is None or roh == []:
+        return [], ""
+    if not isinstance(roh, list):
+        return [], ANHANG_KAPUTT
+    if len(roh) > ANHAENGE_MAX:
+        return [], ZU_VIELE_ANHAENGE
+    einst = KL.einstellungen()
+    grenze = min(int(einst.get("anhang_grenze") or 25) * 1024 * 1024, KL.MAX_ANHANG)
+    summe, raus = 0, []
+    for a in roh:
+        if not isinstance(a, dict):
+            return [], ANHANG_KAPUTT
+        typ = str(a.get("typ") or "").split(";")[0].strip().lower()
+        if typ not in ANHANG_TYPEN:
+            return [], ANHANG_TYP
+        name = _anhang_name(a.get("name"))
+        b64 = a.get("inhalt_b64")
+        if not name or not isinstance(b64, str) or not b64.strip():
+            return [], ANHANG_KAPUTT
+        b64 = re.sub(r"\s+", "", b64)
+        if len(b64) > (ANHANG_JE_MAX + 2) // 3 * 4 + 4:
+            return [], ANHANG_ZU_GROSS
+        try:
+            daten = base64.b64decode(b64, validate=True)
+        except Exception:                                   # noqa: BLE001
+            return [], ANHANG_KAPUTT
+        if len(daten) > ANHANG_JE_MAX:
+            return [], ANHANG_ZU_GROSS
+        summe += len(daten)
+        if summe > grenze:
+            return [], ANHANG_ZU_GROSS
+        kopf = daten.lstrip(b"\xef\xbb\xbf \t\r\n") if typ == "application/xml" else daten
+        if (not daten or not kopf.startswith(ANHANG_TYPEN[typ] or (b"<" if typ == "application/xml" else b""))
+                or (typ == "text/plain" and b"\x00" in daten)):
+            return [], ANHANG_KAPUTT
+        raus.append({"name": name, "typ": typ, "b64": b64})
+    return raus, ""
+
+
 # ── Sending: reply, forward, new — only what the owner approved ─────────────
 def _empfaenger(roh) -> tuple:
     """([(name, address)], error) out of a string or a list of strings. Every
@@ -1211,12 +1546,16 @@ def _nein(fehler: str, art=None) -> dict:
     return {"ok": False, "gesendet": False, "art": art, "fehler": fehler}
 
 
-def senden(body: dict) -> dict:
+def senden(body: dict, bereich=None) -> dict:
     """Send a reply, a forward or a new mail — through `klient.senden`.
 
     `body`: {"art": "antwort"|"weiterleiten"|"neu", "message_id" (antwort,
     weiterleiten), "an", "kopie" (a string or a list), "betreff", "text",
-    "zitieren" (antwort only, default true)}. A `von` is ignored on purpose.
+    "zitieren" (antwort only, default true), "pf" (the mailbox, new mails),
+    "anhaenge": [{"name", "typ", "inhalt_b64"}] (5.41.0, see `_anhaenge_pruefen`),
+    "von" (scoped keys only)}. For an unscoped key a `von` is ignored on purpose;
+    a scoped key may name one of its `absender` addresses (default: the first)
+    and nothing else (403).
 
     🔴 This sends real mail and cannot be taken back. The caller has to have
     the owner's yes; this function makes sure there is nothing to guess."""
@@ -1224,6 +1563,21 @@ def senden(body: dict) -> dict:
     art = body.get("art")
     if art not in ("antwort", "weiterleiten", "neu"):
         return _nein(FALSCHE_ART)
+    pfs, fehler = _pf_wahl(body, bereich)
+    if fehler:
+        return _nein(fehler, art)
+    # 🔑 The sender identity of a scoped key: one of ITS addresses, never another.
+    von_scope = ""
+    if bereich and bereich.get("absender"):
+        wunsch = body.get("von")
+        if wunsch in (None, ""):
+            von_scope = bereich["absender"][0]
+        else:
+            teile = email.utils.getaddresses([wunsch]) if isinstance(wunsch, str) else []
+            adr = teile[0][1].lower() if len(teile) == 1 else ""
+            if adr not in bereich["absender"]:
+                return _nein(VERBOTEN, art)
+            von_scope = adr
     an, fehler = _empfaenger(body.get("an"))
     kopie, fehler2 = _empfaenger(body.get("kopie"))
     if fehler or fehler2:
@@ -1248,12 +1602,14 @@ def senden(body: dict) -> dict:
         return _nein(KEIN_EMPF, art)
     if art == "neu" and not betreff:
         return _nein(KEIN_BETREFF, art)
+    anhaenge, fehler = _anhaenge_pruefen(body.get("anhaenge"))
+    if fehler:
+        return _nein(fehler, art)
     mid = ""
     if art == "neu":
-        pf = (W.postfaecher() or [None])[0]
-        if not pf:
+        if not pfs:
             return _nein(KEIN_POSTFACH, art)
-        pid = pf["id"]
+        pid = pfs[0]
     else:
         mid = _mid_sauber(body.get("message_id"))
         if not mid:
@@ -1262,6 +1618,8 @@ def senden(body: dict) -> dict:
         if mid not in wo:
             return dict(_nein(MAIL_FEHLT, art), message_id=mid)
         pid = wo[mid][0]
+        if pid not in pfs:
+            return dict(_nein(MAIL_FEHLT, art), message_id=mid)
     s = KL.smtp_zugang(pid) or {}
     if not s.get("server"):
         return _nein(KEIN_SMTP, art)
@@ -1275,10 +1633,10 @@ def senden(body: dict) -> dict:
     # 🔑 `von` "" = the mailbox's main address; a reply takes the own address
     #    the original came in on (`antwortadresse`, main domain only). Never
     #    anything the caller wrote — `klient._absender_pruefen` checks it again.
-    d = {"pf": pid, "von": "", "blind": "", "anhaenge": [], "uebernahme": []}
+    d = {"pf": pid, "von": "", "blind": "", "anhaenge": anhaenge, "uebernahme": []}
     zitat = ""
     if art != "neu":
-        _, fehler, ordner, m = _live(mid)
+        _, fehler, ordner, m = _live(mid, bereich=bereich)
         if fehler:
             return dict(_nein(fehler, art), message_id=mid)
         if art == "antwort":
@@ -1301,6 +1659,8 @@ def senden(body: dict) -> dict:
             # Its attachments come along from the server, as the page forwards them.
             d["uebernahme"] = [dict(a, ordner=ordner, uid=m.get("uid"))
                                for a in m.get("anhaenge") or []]
+    if von_scope:
+        d["von"] = von_scope
     d.update(an=", ".join(email.utils.formataddr(x) for x in an),
              kopie=", ".join(email.utils.formataddr(x) for x in kopie),
              betreff=betreff, text=_mit_zitat(text, zitat, einst))
@@ -1316,11 +1676,13 @@ def senden(body: dict) -> dict:
     ok = bool(erg.get("ok"))
     n = len(an) + len(kopie)
     # The kind and the count only: no subject, no body, no address, no token.
-    W.log("Lesezugang: senden (%s), %d Empfaenger, %s" % (art, n, "gesendet" if ok else "fehlgeschlagen"))
+    W.log("Lesezugang: senden (%s), %d Empfaenger, %d Anhaenge, %s"
+          % (art, n, len(anhaenge), "gesendet" if ok else "fehlgeschlagen"))
     if ok:
         W.chronik("lesezugang_gesendet", n=n, text="%s an %d Empfänger (Lesezugang)" % (art, n))
     raus = {"ok": ok, "fassung": _version(), "gesendet": ok, "art": art,
-            "an": [a for _, a in an], "kopie": [a for _, a in kopie], "betreff": betreff}
+            "an": [a for _, a in an], "kopie": [a for _, a in kopie], "betreff": betreff,
+            "anhaenge": len(anhaenge)}
     if mid:
         raus["message_id"] = mid
     if ok:
@@ -1365,10 +1727,34 @@ if __name__ == "__main__":
     elif befehl == "aus-aktion":
         aus_aktion()
         sys.stderr.write("action access switched off\n")
+    elif befehl == "neu-bereich":
+        # python3 lesezugang.py neu-bereich <name> lesen|aktion --ordner A,B [--absender x@d,y@d] [--pf id,id]
+        args = sys.argv[2:]
+        opt = {}
+        for i, a in enumerate(args):
+            if a.startswith("--") and i + 1 < len(args):
+                opt[a[2:]] = args[i + 1]
+        pos = [a for i, a in enumerate(args) if not a.startswith("--") and not (i and args[i - 1].startswith("--"))]
+        try:
+            if len(pos) != 2:
+                raise ValueError("usage: neu-bereich <name> lesen|aktion --ordner A,B")
+            teil = lambda k: [x for x in opt.get(k, "").split(",") if x.strip()]    # noqa: E731
+            sys.stdout.write(neu_bereich(pos[0], pos[1], teil("ordner"), teil("absender"), teil("pf")) + "\n")
+            sys.stderr.write("scoped %s token created; it is shown only this once\n" % pos[1])
+        except ValueError as e:
+            sys.stderr.write("%s\n" % e)
+            sys.exit(2)
+    elif befehl == "aus-bereich":
+        ok = aus_bereich((sys.argv[2:] or [""])[0])
+        sys.stderr.write("scope removed\n" if ok else "no such scope\n")
+        sys.exit(0 if ok else 1)
     elif befehl == "stand":
         for tuer, datei in (("read", DATEI), ("action", AKTION_DATEI)):
             d = _lesen(datei)
             print("%s: %s" % (tuer, "on since %s" % d.get("angelegt") if d.get("sha256") else "off"))
+        for n, b in sorted(_bereiche().items()):
+            print("scope %s: %s | folders %s" % (n, "+".join(t for t in ("lesen", "aktion") if b.get(t)) or "off",
+                                                 ",".join(b.get("ordner") or [])))
     else:
-        sys.stderr.write("usage: lesezugang.py neu | aus | neu-aktion | aus-aktion | stand\n")
+        sys.stderr.write("usage: lesezugang.py neu | aus | neu-aktion | aus-aktion | neu-bereich | aus-bereich | stand\n")
         sys.exit(2)

@@ -643,6 +643,51 @@ must ask you first. The sender is always the mailbox's own address, a recipient
 is never guessed (a reply goes to the original's reply address unless you name
 another), at most 20 recipients and 30 sends an hour.
 
+### A key for one folder, and attachments (scoped keys)
+
+A second program — a shop that reads its own orders and answers them — should
+not get what a personal assistant gets. A *scope* is a named pair of keys (one
+per door) plus what they may touch: the folders (as the page shows them,
+`Folder/Sub`; `Folder/*` = that folder and everything below it), the mailboxes
+(default: the first one) and the own addresses a send may come from:
+
+```
+docker exec postwache python3 /app/lesezugang.py neu-bereich shop lesen  --ordner "Shop/Orders"
+docker exec postwache python3 /app/lesezugang.py neu-bereich shop aktion --ordner "Shop/Orders" \
+                                                              --absender orders@example.org
+docker exec postwache python3 /app/lesezugang.py aus-bereich shop
+```
+
+A scoped key sees mails of its folders only — in the list, as text, in
+`zustand`, as an attachment. The folder is checked against where the mail lies
+*now*. A mail outside is *not found* (404), never *forbidden*: the answer does
+not even confirm that the mail exists. Another mailbox (`pf=`) or folder
+(`ordner=`) is answered 403, the invoice hand-over is 403, and a scoped key never
+deletes. Both parameters also work for the unscoped keys as a plain filter.
+
+Behind the action door only:
+
+```
+POST /api/lesezugang/anhang  {"message_id": "<id>", "pf": "<mailbox>", "index": 0}
+POST /api/lesezugang/senden  {..., "pf": "<mailbox>", "von": "orders@example.org",
+                                   "anhaenge": [{"name": "invoice.pdf", "typ": "application/pdf", "inhalt_b64": "..."}]}
+Authorization: Bearer <action token>
+```
+
+`anhang` hands out the plain text of ONE `text/plain` attachment, at most
+64 KB (`index` counts as the mail's `anhaenge`). Every other type is refused
+(415), a larger part 413, and a mail the watchman suspects of phishing never
+(403). The mail stays unread. The read door never reaches an attachment.
+
+`senden` takes up to ten attachments of the types `application/pdf`,
+`application/xml` and `text/plain`, each at most 5 MB and all together within the
+mailbox's attachment limit; what is declared must be what it is (a PDF starts
+with `%PDF-`). One bad attachment refuses the whole send, nothing goes out. A
+scoped key sends from one of its own addresses only (default: the first); the
+copy lands in the sent folder of the mailbox it was sent from, and the send log
+(`gesendet_protokoll.jsonl`) keeps name, size and SHA-256 of each attachment —
+never the content.
+
 ### What the list can and cannot see
 
 The list answers from the watchman's notebook — the mails the watchman has

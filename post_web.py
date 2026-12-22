@@ -2782,11 +2782,12 @@ class Handler(BaseHTTPRequestHandler):
     def _lesezugang(self, abfrage: dict):
         if LZ is None or W is None or KL is None:
             return self._sende(404, {"ok": False, "fehler": "not found"})
-        code = LZ.pruefen(self.headers.get("Authorization") or "", self.client_address[0])
+        code, bereich = LZ.pruefen_bereich(self.headers.get("Authorization") or "", self.client_address[0], "lesen")
         if code != 200:
             return self._lesezugang_abweisen(code)
         try:
-            return self._sende(200, LZ.mails(abfrage))
+            erg = LZ.mails(abfrage, bereich)
+            return self._sende(LZ.http_code(erg), erg)
         except Exception as e:
             log_text = "Lesezugang: %s" % type(e).__name__
             try:
@@ -2800,11 +2801,11 @@ class Handler(BaseHTTPRequestHandler):
         Reading, so the READ key only; the action key does not open it."""
         if LZ is None or W is None or KL is None:
             return self._sende(404, {"ok": False, "fehler": "not found"})
-        code = LZ.pruefen(self.headers.get("Authorization") or "", self.client_address[0])
+        code, bereich = LZ.pruefen_bereich(self.headers.get("Authorization") or "", self.client_address[0], "lesen")
         if code != 200:
             return self._lesezugang_abweisen(code)
         try:
-            erg = LZ.mail(abfrage)
+            erg = LZ.mail(abfrage, bereich)
         except Exception as e:
             try:
                 W.log("Lesezugang (Mail): %s" % type(e).__name__)
@@ -2818,11 +2819,11 @@ class Handler(BaseHTTPRequestHandler):
         Reading, so the READ key only; the answer carries no mail content."""
         if LZ is None or W is None or KL is None:
             return self._sende(404, {"ok": False, "fehler": "not found"})
-        code = LZ.pruefen(self.headers.get("Authorization") or "", self.client_address[0])
+        code, bereich = LZ.pruefen_bereich(self.headers.get("Authorization") or "", self.client_address[0], "lesen")
         if code != 200:
             return self._lesezugang_abweisen(code)
         try:
-            erg = LZ.zustand(abfrage)
+            erg = LZ.zustand(abfrage, bereich)
         except Exception as e:
             try:
                 W.log("Lesezugang (Zustand): %s" % type(e).__name__)
@@ -2841,9 +2842,12 @@ class Handler(BaseHTTPRequestHandler):
         night report may want to carry."""
         if LZ is None or RZ is None:
             return self._sende(404, {"ok": False, "fehler": "not found"})
-        code = LZ.pruefen(self.headers.get("Authorization") or "", self.client_address[0])
+        code, bereich = LZ.pruefen_bereich(self.headers.get("Authorization") or "", self.client_address[0], "lesen")
         if code != 200:
             return self._lesezugang_abweisen(code)
+        if bereich:
+            # A scoped key sees its folders and nothing about the hand-over.
+            return self._lesezugang_abweisen(403)
         try:
             k = RZ.kurz()
             lauf = k.get("lauf") or {}
@@ -2864,29 +2868,37 @@ class Handler(BaseHTTPRequestHandler):
         """`POST /api/lesezugang/loeschen` — move into the trash."""
         return self._lesezugang_aktion(
             LZ.loeschen if LZ is not None else None,
-            lambda erg: 200 if erg.get("ok") else 400)
+            LZ.http_code if LZ is not None else None)
+
+    def _lesezugang_anhang(self):
+        """`POST /api/lesezugang/anhang` — the text of ONE text/plain attachment
+        (at most 64 KB). Behind the action door, never the read door."""
+        return self._lesezugang_aktion(
+            LZ.anhang if LZ is not None else None,
+            LZ.http_code if LZ is not None else None)
 
     def _lesezugang_senden(self):
         """`POST /api/lesezugang/senden` — reply, forward or new mail. 🔴 Real
         mail goes out; the reader asks the owner before it calls."""
         return self._lesezugang_aktion(
             LZ.senden if LZ is not None else None,
-            LZ.http_code if LZ is not None else None)
+            LZ.http_code if LZ is not None else None,
+            LZ.senden_koerper_max if LZ is not None else None)
 
-    def _lesezugang_aktion(self, tun, code_von):
+    def _lesezugang_aktion(self, tun, code_von, koerper_max=None):
         """The reader's actions, one gate for all: opened by the ACTION key only
         (never the read key, never a page session), checked BEFORE the body is
         even read."""
         if LZ is None or W is None or KL is None:
             return self._sende(404, {"ok": False, "fehler": "not found"})
-        code = LZ.pruefen_aktion(self.headers.get("Authorization") or "", self.client_address[0])
+        code, bereich = LZ.pruefen_bereich(self.headers.get("Authorization") or "", self.client_address[0], "aktion")
         if code != 200:
             return self._lesezugang_abweisen(code)
         try:
             n = int(self.headers.get("Content-Length") or 0)
         except (TypeError, ValueError):
             n = -1
-        if n > LZ.AKTION_KOERPER:
+        if n > (koerper_max() if koerper_max else LZ.AKTION_KOERPER):
             return self._lesezugang_abweisen(413)
         try:
             d = json.loads(self.rfile.read(n).decode("utf-8")) if n > 0 else None
@@ -2895,7 +2907,7 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(d, dict):
             return self._lesezugang_abweisen(400)
         try:
-            erg = tun(d)
+            erg = tun(d, bereich)
         except Exception as e:
             try:
                 W.log("Lesezugang (Aktion): %s" % type(e).__name__)
@@ -3061,6 +3073,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._lesezugang_loeschen()
         if pfad == "/api/lesezugang/senden":
             return self._lesezugang_senden()
+        if pfad == "/api/lesezugang/anhang":
+            return self._lesezugang_anhang()
         if "/api/lesezugang" in pfad:
             return self._sende(404, {"ok": False, "fehler": "not found"})
         name = self.path.rsplit("/", 1)[-1]
