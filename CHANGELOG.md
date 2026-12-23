@@ -9,6 +9,10 @@ along the way rather than every single step.
 
 ## [Unreleased]
 
+## [5.41.1] - 2026-12-23
+
+- Maintenance release; no change visible to users.
+
 ## [5.41.0] - 2026-12-22
 
 ### Added
