@@ -1166,6 +1166,34 @@ def konfig_kurz() -> dict:
             "ha_an": W.ha_an()}
 
 
+def ordner_in_karte(ordner: str, pf_wunsch: str = "") -> bool:
+    """Is this folder a valid rule target? The learned map answers first. When it
+    does not know the name, the server is asked LIVE (`LIST`) — a folder made a
+    moment ago in another program is on the server but not yet in the map, and
+    refusing it until somebody presses „learn again“ is a gap, not a safeguard.
+    A folder that exists is taken into the map and accepted; one that does not
+    exist stays refused. Self-healing: no message, no button."""
+    def _da() -> bool:
+        return ordner in ((st("ablage.json", {}) or {}).get("ordner") or {})
+    if _da():
+        return True
+    if KL is None or W is None or not ordner:
+        return False
+    # 🔴 `aktives_pf` and the comparison reset the selected mailbox, so remember
+    # which one the caller works on and put it back — the settings write that
+    # follows must still see the same state.
+    vorher = getattr(W, "_PF_ID", "") or ""
+    try:
+        pf = vorher or aktives_pf(pf_wunsch or "")
+        KL._wache_abgleichen(pf)
+        W.pf_waehlen(pf)
+        return _da()
+    except Exception:                                    # noqa: BLE001
+        return False
+    finally:
+        W.pf_waehlen(vorher)
+
+
 def zugang_speichern(d: dict) -> dict:
     """The old route from 2.x — it wrote `zugang.json`, which nobody has read
     since the migration.
@@ -1237,8 +1265,7 @@ def einstellung_setzen(d: dict) -> dict:
         if a and not re.fullmatch(r"[^@\s\"<>,;]+@[^@\s\"<>,;]+\.[^@\s\"<>,;]+", a):
             return {"ok": False, "text": txt("a.empfaenger_ungueltig")}
         if a and ordner:
-            bekannt = (st("ablage.json", {}) or {}).get("ordner") or {}
-            if ordner not in bekannt:
+            if not ordner_in_karte(ordner):
                 return {"ok": False, "text": txt("a.ordner_fehlt", ordner=ordner)}
             er[a] = ordner
             nachziehen_an_empf = (a, ordner)
@@ -1253,8 +1280,7 @@ def einstellung_setzen(d: dict) -> dict:
             # 🔴 Only into a folder that REALLY exists. The watchman creates no
             # folders, and a rule pointing at a target that does not exist would
             # fail silently on every run.
-            bekannt = (st("ablage.json", {}) or {}).get("ordner") or {}
-            if ordner not in bekannt:
+            if not ordner_in_karte(ordner):
                 return {"ok": False,
                         "text": txt("a.ordner_fehlt", ordner=ordner)}
             ar[a] = ordner
