@@ -341,7 +341,6 @@ body.zieht .z,body.zieht .o{cursor:grabbing}
 .z.gewaehlt{background:var(--wahl)}
 .z.weg{opacity:.45;text-decoration:line-through}
 .z.fort{opacity:.55}
-.z.fort .ort{border-style:dashed}
 .z .haken{grid-column:1;grid-row:1/4;width:1.05rem;height:1.05rem;
   accent-color:var(--akzent);margin:0;cursor:pointer;justify-self:center;
   opacity:.22;transition:opacity .12s}
@@ -361,6 +360,9 @@ body.zieht .z,body.zieht .o{cursor:grabbing}
 .z .zeichen{grid-column:4;grid-row:2;display:flex;gap:.28rem;font-size:.74rem;
   color:var(--leise);align-items:center;justify-self:end}
 /* Line 3: the first words of the letter itself, across the full width. */
+.ordnerpfad.pfadkopf{margin:0;border-radius:0;border-width:0 0 1px;padding:.4rem .9rem;
+  font-size:.84rem;background:var(--film);gap:.1rem .45rem}
+.pfadkopf .op-p{display:contents}
 .suchhinweis{padding:.35rem .9rem;border-bottom:1px solid var(--rand);line-height:1.4}
 /* Search hits: a quiet marker that reads on light and dark, no change of metrics. */
 .z mark{background:rgba(224,164,88,.30);color:inherit;border-radius:2px;padding:0;margin:0}
@@ -371,6 +373,31 @@ body.zieht .z,body.zieht .o{cursor:grabbing}
   overflow:hidden;display:flex;align-items:center;gap:.5rem;line-height:1.45}
 .z .aus .ausext{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .z .aus .ort{flex:0 0 auto}
+/* 5.42.2 — the folder path of a row stands on its OWN line under the excerpt,
+   aligned with the text, never as a chip that squeezes sender and subject.
+   Long paths are shortened in the MIDDLE: first level and last folder stay whole,
+   the pieces between give way (…); the full path is in the tooltip. */
+.z.hat-pfad{grid-template-rows:auto auto auto}
+.z.hat-pfad.hat-aus{grid-template-rows:auto auto auto auto}
+.z.hat-pfad.hat-aus .haken,.z.hat-pfad.hat-aus .kreis{grid-row:1/5}
+.z .pfadz{grid-column:3/5;grid-row:4;display:flex;align-items:flex-start;min-width:0;
+  font-size:.76rem;line-height:1.45;color:var(--leise);margin-top:.08rem}
+.z:not(.hat-aus) .pfadz{grid-row:3}
+.pfadz .pf-i,.pfadz .pf-s{flex:0 0 auto;white-space:pre}
+.pfadz .pf-s{color:var(--leiser)}
+/* 🔴 first level and last folder never shrink by a pixel (a shrinking item with
+   white-space:normal wraps at once, even with room to spare in the middle) —
+   only the middle gives way. Only a name longer than two thirds of the line wraps. */
+.pfadz .pf-a{flex:0 0 auto;max-width:35%;white-space:normal;overflow-wrap:anywhere}
+.pfadz .pf-z{flex:0 0 auto;max-width:66%;white-space:normal;overflow-wrap:anywhere;
+  color:var(--text);font-weight:600}
+.pfadz .pf-m{flex:0 1 auto;min-width:1.3em;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap}
+.z.fort .pfadz{font-style:italic}
+/* the one fallback: if even the shortened middle leaves the line too long (a long
+   last folder in a narrow column), the last folder may wrap instead of sticking out */
+.pfadz.eng-z .pf-m{flex:0 0 1.3em}
+.pfadz.eng-z .pf-z{flex:0 1 auto;min-width:0}
 .z.neu .von,.z.neu .bet{font-weight:700}
 .z.neu .bet{color:var(--stark)}
 .z.neu .wann{color:var(--akzent)}
@@ -389,6 +416,8 @@ body[data-dichte="eng"] .z .bet{grid-column:3;grid-row:1;font-size:.86rem}
 body[data-dichte="eng"] .z .zeichen{grid-column:4;grid-row:1}
 body[data-dichte="eng"] .z .wann{grid-column:5;grid-row:1;align-self:center}
 body[data-dichte="eng"] .z .aus{display:none}
+body[data-dichte="eng"] .z.hat-pfad{grid-template-rows:auto auto}
+body[data-dichte="eng"] .z .pfadz{grid-column:2/6;grid-row:2;font-size:.74rem}
 .z.antwort{padding-left:1.9rem}
 .z.antwort::before{content:"⤷";position:absolute;left:.75rem;top:50%;
   transform:translateY(-50%);color:var(--leiser);font-size:.8rem}
@@ -416,6 +445,8 @@ body[data-dichte="eng"] .z .aus{display:none}
 .ordnerpfad .op-t{color:var(--leise)}
 .ordnerpfad .op-g{color:var(--leise);font-size:.88rem}
 .ordnerpfad .op-g b{color:var(--text);font-weight:600}
+/* the box in the open mail must not sit directly on the letter text */
+.ordnerpfad{margin-bottom:.7rem}
 .bahn{display:flex;gap:.45rem;flex-wrap:wrap;padding:.45rem .9rem 0}
 .chip{display:inline-flex;align-items:center;gap:.35rem;padding:.16rem .6rem;
   border-radius:999px;font-size:.74rem;border:1px solid var(--rand);
@@ -806,6 +837,7 @@ kbd{font:600 .72rem/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;
         </div>
       </div>
       <div class="rollen" id="rollen">
+        <div id="pfadkopf" hidden></div>
         <div class="suchhinweis kleiner leise" id="suchhinweis" hidden></div>
         <div class="zeilen" id="zeilen"></div>
         <div class="leer" id="listeleer" hidden></div>
@@ -1849,6 +1881,8 @@ function fundHtml(segmente){
 function listeMalen(){
   const hin = $("#suchhinweis"), hinText = suchHinweisText();
   if(hin){ hin.textContent = hinText; hin.hidden = !hinText; }
+  const pk = $("#pfadkopf");
+  if(pk){ const h = pfadKopfHtml(); pk.innerHTML = h; pk.hidden = !h; }
   const z = $("#zeilen"), leer = $("#listeleer");
   if(!S.mails.length){
     z.innerHTML = "";
@@ -1875,10 +1909,7 @@ function listeMalen(){
     const dritteZeile = !eng && (((S.einst.vorschautext && dritte) || (m.fund && m.fund.length && !m.weg)));
     /* In the „New" view the one thing every row has to answer is WHERE it is
        now — that is the whole point of gathering it. */
-    const ort = (vieleOrdner() && m.ordner_kurz)
-      ? `<span class="ort" title="${esc(m.ordner ? ordnerPfadText(m.ordner) : (m.ordner_zeige || ""))}${m.einsortiert
-              ? " · " + esc(txt("k.ein_um", {z:wann(m.einsortiert)})) : ""}"
-              >${m.einsortiert ? "→ " : ""}📁 ${esc(ordnerKurz(m))}</span>` : "";
+    const pfad = (vieleOrdner() && (m.ordner || m.ordner_kurz)) ? pfadListeHtml(m) : "";
     const zeichen = [
       m.markiert ? '<span class="stern">★</span>' : "",
       (VL.zahlen[m.message_id] >= 2) ? vlZahlHtml(VL.zahlen[m.message_id]) : "",
@@ -1890,7 +1921,7 @@ function listeMalen(){
     ].filter(Boolean).join("");
     return `<div class="z ${m.gelesen ? "" : "neu"} ${m.uid === S.uid ? "an" : ""}
         ${gewaehlt ? "gewaehlt" : ""} ${m.geloescht ? "weg" : ""} ${m.weg ? "fort" : ""}
-        ${gleich ? "antwort" : ""}"
+        ${gleich ? "antwort" : ""} ${pfad ? "hat-pfad" : ""} ${(dritteZeile && !eng) ? "hat-aus" : ""}"
         data-uid="${m.uid}" data-i="${i}" tabindex="0" draggable="true"
         ondragstart="mailZiehStart(event,${i})" ondragend="ziehEnde()"
         onclick="zeileKlick(event,${m.uid},${i})"
@@ -1903,15 +1934,17 @@ function listeMalen(){
       <span class="wann">${esc(wann(m.zeit))}</span>
       <span class="bet" data-layout-ok="single-line subject beside the marks column; cut by a few pixels at most, the full subject opens on click">${(m.betreff_fund && m.betreff_fund.length)
         ? fundHtml(m.betreff_fund) : esc(m.betreff || txt("k.ohne_betreff"))}</span>
-      <span class="zeichen">${dritteZeile ? "" : ort}${zeichen}</span>
+      <span class="zeichen">${zeichen}</span>
       ${dritteZeile
         ? `<span class="aus"><span class="ausext" data-layout-ok="one-line excerpt of the letter, cut by design; the full text opens with a click">${
-        (m.fund && m.fund.length && !m.weg) ? fundHtml(m.fund) : esc(dritte)}</span>${ort}</span>` : ""}
+        (m.fund && m.fund.length && !m.weg) ? fundHtml(m.fund) : esc(dritte)}</span></span>` : ""}
+      ${pfad}
     </div>`;
   }).join("");
   spanneMalen();
   wahlLeisteMalen();
   verlaufZahlenSpaeter();
+  pfadPassen();
 }
 /* The third line of a row: the first words of the letter itself. That is what
    makes a list worth reading — sender and subject tell you who and about what,
@@ -1953,6 +1986,41 @@ function ordnerPfadZeile(ordner, soll){
     <span class="op-p">${ordnerPfadHtml(ordner)}</span>
     ${warte ? `<span class="op-g">(${esc(txt("k.pfad_wartet"))})</span>` : ""}${gehoert}</div>`;
 }
+/* One row's folder path: icon, first level, the pieces between (shrink first,
+   ellipsis), last folder. Markup only — the shortening is done by the layout. */
+function pfadListeHtml(m){
+  const teile = m.ordner ? ordnerPfadTeile(m.ordner).map(t => t.zeige) : [m.ordner_kurz || ""];
+  const sep = '<span class="pf-s" aria-hidden="true"> › </span>';
+  let h = `<span class="pf-i">${m.einsortiert ? "→ " : ""}📁&nbsp;</span>`;
+  if(teile.length === 1) h += `<span class="pf-z">${esc(teile[0])}</span>`;
+  else{
+    h += `<span class="pf-a">${esc(teile[0])}</span>${sep}`;
+    if(teile.length > 2) h += `<span class="pf-m">${esc(teile.slice(1, -1).join(" › "))}</span>${sep}`;
+    h += `<span class="pf-z">${esc(teile[teile.length - 1])}</span>`;
+  }
+  const tip = teile.join(" › ") + (m.einsortiert ? " · " + txt("k.ein_um", {z:wann(m.einsortiert)}) : "");
+  return `<div class="pfadz" title="${esc(tip)}">${h}</div>`;
+}
+/* 📁 Single-folder list: the full path of the chosen folder as a crumb line above
+   the rows (every level a link) — it would be the same in every row, so it stands
+   once. Mixed lists (New, search across folders) carry it in each row instead. */
+function pfadKopfHtml(){
+  if(S.neu || trefferUeberall() || !S.ordner) return "";
+  return `<nav class="ordnerpfad pfadkopf" aria-label="${esc(txt("k.pfad_ordner"))}"
+    title="${esc(txt("k.pfad_titel", {p:ordnerPfadText(S.ordner)}))}">
+    <span class="op-k">📁 ${esc(txt("k.pfad_ordner"))}</span>
+    <span class="op-p">${ordnerPfadHtml(S.ordner)}</span></nav>`;
+}
+/* Run after rows are drawn / the window changes: a path whose middle is already
+   at its minimum and still sticks out gets `eng-z` (the last folder may wrap). */
+function pfadPassen(){
+  const l = [...document.querySelectorAll("#zeilen .pfadz")];
+  if(!l.length) return;
+  l.forEach(e => e.classList.remove("eng-z"));
+  l.filter(e => e.scrollWidth > e.clientWidth + 1).forEach(e => e.classList.add("eng-z"));
+}
+let pfadPassenT = 0;
+window.addEventListener("resize", () => { clearTimeout(pfadPassenT); pfadPassenT = setTimeout(pfadPassen, 150); });
 function ordnerKurz(m){
   return m.ordner ? ordnerPfadText(m.ordner) : (m.ordner_kurz || "");
 }

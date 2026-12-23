@@ -1232,5 +1232,6 @@
   "k.pfad_abgelegt": "Abgelegt in:",
   "k.pfad_gehoert": "gehört nach:",
   "k.pfad_wartet": "wartet auf Ablage",
-  "k.pfad_titel": "Ordnerpfad: {p}"
+  "k.pfad_titel": "Ordnerpfad: {p}",
+  "k.pfad_ordner": "Ordner:"
 }

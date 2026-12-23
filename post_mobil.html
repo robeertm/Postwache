@@ -268,6 +268,28 @@ body.wahlmodus .fuss{display:none}
   overflow:hidden;display:flex;align-items:center;gap:.5rem}
 .z .aus .ausext{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .z .aus .ort{flex:0 0 auto}
+/* 5.42.2 — the folder path stands on its OWN fourth line under the excerpt, full
+   width, quiet left edge; long paths are shortened in the MIDDLE (first level and
+   last folder stay whole, a very long last folder wraps), full path in the title. */
+.z.hat-pfad{grid-template-rows:auto auto auto auto}
+.z.hat-pfad .kreis,body.wahlmodus .z.hat-pfad .haken{grid-row:1/5}
+.z .pfadz{grid-column:2/4;grid-row:4;display:flex;align-items:flex-start;min-width:0;
+  font-size:.76rem;line-height:1.45;color:var(--leise);margin-top:.05rem}
+.pfadz .pf-i,.pfadz .pf-s{flex:0 0 auto;white-space:pre}
+.pfadz .pf-s{color:var(--leiser)}
+/* 🔴 first level and last folder never shrink by a pixel (a shrinking item with
+   white-space:normal wraps at once, even with room to spare in the middle) —
+   only the middle gives way. Only a name longer than two thirds of the line wraps. */
+.pfadz .pf-a{flex:0 0 auto;max-width:35%;white-space:normal;overflow-wrap:anywhere}
+.pfadz .pf-z{flex:0 0 auto;max-width:66%;white-space:normal;overflow-wrap:anywhere;
+  color:var(--text);font-weight:600}
+.pfadz .pf-m{flex:0 1 auto;min-width:1.3em;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap}
+.z.fort .pfadz{font-style:italic}
+/* the one fallback: if even the shortened middle leaves the line too long (a long
+   last folder in a narrow column), the last folder may wrap instead of sticking out */
+.pfadz.eng-z .pf-m{flex:0 0 1.3em}
+.pfadz.eng-z .pf-z{flex:0 1 auto;min-width:0}
 .z .rand{grid-column:3;grid-row:1/3;display:flex;flex-direction:column;
   align-items:flex-end;gap:.3rem}
 .z .wann{font-size:.72rem;color:var(--leise);white-space:nowrap}
@@ -368,6 +390,14 @@ body.wahlmodus .fuss{display:none}
 .ordnerpfad .op-t{color:var(--leise)}
 .ordnerpfad .op-g{color:var(--leise);font-size:.88rem}
 .ordnerpfad .op-g b{color:var(--text);font-weight:600}
+/* the box in the open mail used to sit directly on the letter text */
+.ordnerpfad{margin-bottom:.7rem;row-gap:0}
+.ordnerpfad.pfadkopf{margin:0;border-radius:0;border-width:0 0 1px;padding:.3rem .95rem;
+  font-size:.86rem;background:var(--film)}
+.ordnerpfad .op-s{display:inline-flex;align-items:center;min-height:2.75rem;padding:0 .15rem}
+.pfadkopf{gap:0 .4rem}
+.pfadkopf .op-p{display:contents}
+.pfadkopf .op-k,.pfadkopf .op-t{align-self:center}
 .bahn{display:flex;gap:.4rem;flex-wrap:wrap;padding:.2rem .9rem .5rem}
 .chip{display:inline-flex;align-items:center;gap:.3rem;padding:.25rem .6rem;
   border-radius:999px;font-size:.76rem;border:1px solid var(--rand);
@@ -1503,7 +1533,7 @@ function listeKopf(){
   if(S.neu && S.ein_heute)
     return `<button class="blank einweg" id="ein_knopf" onclick="einsortiertWaehlen()"
       >${esc(txt("k.ein_heute", {n:S.ein_heute}))}</button>`;
-  return suchHinweisHtml();
+  return pfadKopfHtml() + suchHinweisHtml();
 }
 function listeMalen(){
   if(!S.mails.length){
@@ -1530,6 +1560,7 @@ function listeMalen(){
   $("#zeilen").innerHTML = listeKopf() + S.mails.slice(0, bis).map((m, i) => zeileHtml(m, i)).join("");
   $("#mehrknopf").hidden = S.seite >= S.seiten;
   verlaufZahlenSpaeter();
+  pfadPassen();
 }
 const ZEILEN_ERST = 50, ZEILEN_SCHRITT = 50;
 function zeilenNachlegen(){
@@ -1543,6 +1574,7 @@ function zeilenNachlegen(){
   $("#zeilen").insertAdjacentHTML("beforeend",
     S.mails.slice(gezeigt, bis).map((m, k) => zeileHtml(m, gezeigt + k)).join(""));
   verlaufZahlenSpaeter();
+  pfadPassen();
 }
 $("#rollen").addEventListener("scroll", zeilenNachlegen, {passive:true});
 function zeileHtml(m, i){
@@ -1555,9 +1587,10 @@ function zeileHtml(m, i){
     !m.gelesen ? '<span class="punkt"></span>' : ""
   ].filter(Boolean).join("");
   const gewaehlt = S.gewaehlt.has(wahlSchluessel(m));
+  const pfad = ((S.neu || trefferUeberall()) && (m.ordner || m.ordner_kurz)) ? pfadListeHtml(m) : "";
   return `<div class="zeile" data-uid="${m.uid}" data-i="${i}">
     <div class="wischen"><span class="links">📦</span><span class="rechts">🗑️</span></div>
-    <div class="z ${m.gelesen ? "" : "neu"} ${gewaehlt ? "gewaehlt" : ""} ${m.weg ? "fort" : ""}"
+    <div class="z ${m.gelesen ? "" : "neu"} ${gewaehlt ? "gewaehlt" : ""} ${m.weg ? "fort" : ""} ${pfad ? "hat-pfad" : ""}"
          role="button" tabindex="0"
          onclick="zeileKlick(${i})"
          ontouchstart="wischStart(event,this,${i})" ontouchmove="wischZug(event,this)"
@@ -1572,9 +1605,8 @@ function zeileHtml(m, i){
       <span class="bet" data-layout-ok="single-line subject beside the marks column; cut by a few pixels at most, the full subject opens on tap">${(m.betreff_fund && m.betreff_fund.length)
         ? fundHtml(m.betreff_fund) : esc(m.betreff || txt("k.ohne_betreff"))}</span>
       <span class="aus"><span class="ausext" data-layout-ok="one-line excerpt of the letter, cut by design; the full text opens with a tap">${(m.fund && m.fund.length && !m.weg)
-        ? fundHtml(m.fund) : esc(dritteZeile(m))}</span>${(S.neu || trefferUeberall()) && m.ordner_kurz
-          ? `<span class="ort" title="${esc(ordnerKurz(m))}">${m.einsortiert ? "→ " : ""}📁 ${esc(ordnerKurz(m))}</span>`
-          : ""}</span>
+        ? fundHtml(m.fund) : esc(dritteZeile(m))}</span></span>
+      ${pfad}
     </div></div>`;
 }
 
@@ -1613,6 +1645,40 @@ function ordnerPfadZeile(ordner, soll){
     <span class="op-p">${ordnerPfadHtml(ordner)}</span>
     ${warte ? `<span class="op-g">(${esc(txt("k.pfad_wartet"))})</span>` : ""}${gehoert}</div>`;
 }
+/* One row's folder path: icon, first level, the pieces between (shrink first,
+   ellipsis), last folder. Markup only — the shortening is done by the layout. */
+function pfadListeHtml(m){
+  const teile = m.ordner ? ordnerPfadTeile(m.ordner).map(t => t.zeige) : [m.ordner_kurz || ""];
+  const sep = '<span class="pf-s" aria-hidden="true"> › </span>';
+  let h = `<span class="pf-i">${m.einsortiert ? "→ " : ""}📁&nbsp;</span>`;
+  if(teile.length === 1) h += `<span class="pf-z">${esc(teile[0])}</span>`;
+  else{
+    h += `<span class="pf-a">${esc(teile[0])}</span>${sep}`;
+    if(teile.length > 2) h += `<span class="pf-m">${esc(teile.slice(1, -1).join(" › "))}</span>${sep}`;
+    h += `<span class="pf-z">${esc(teile[teile.length - 1])}</span>`;
+  }
+  return `<div class="pfadz" title="${esc(teile.join(" › "))}">${h}</div>`;
+}
+/* 📁 Single-folder list: the full path of the chosen folder as a crumb line above
+   the rows (every level a link) — it would be the same in every row, so it stands
+   once. Mixed lists (New, search across folders) carry it in each row instead. */
+function pfadKopfHtml(){
+  if(S.neu || trefferUeberall() || !S.ordner) return "";
+  return `<nav class="ordnerpfad pfadkopf" aria-label="${esc(txt("k.pfad_ordner"))}"
+    title="${esc(txt("k.pfad_titel", {p:ordnerPfadText(S.ordner)}))}">
+    <span class="op-k">📁 ${esc(txt("k.pfad_ordner"))}</span>
+    <span class="op-p">${ordnerPfadHtml(S.ordner)}</span></nav>`;
+}
+/* Run after rows are drawn / the window changes: a path whose middle is already
+   at its minimum and still sticks out gets `eng-z` (the last folder may wrap). */
+function pfadPassen(){
+  const l = [...document.querySelectorAll("#zeilen .pfadz")];
+  if(!l.length) return;
+  l.forEach(e => e.classList.remove("eng-z"));
+  l.filter(e => e.scrollWidth > e.clientWidth + 1).forEach(e => e.classList.add("eng-z"));
+}
+let pfadPassenT = 0;
+window.addEventListener("resize", () => { clearTimeout(pfadPassenT); pfadPassenT = setTimeout(pfadPassen, 150); });
 function ordnerKurz(m){
   return m.ordner ? ordnerPfadText(m.ordner) : (m.ordner_kurz || "");
 }

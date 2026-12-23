@@ -1232,5 +1232,6 @@
   "k.pfad_abgelegt": "Archiviata in:",
   "k.pfad_gehoert": "va in:",
   "k.pfad_wartet": "in attesa di archiviazione",
-  "k.pfad_titel": "Percorso della cartella: {p}"
+  "k.pfad_titel": "Percorso della cartella: {p}",
+  "k.pfad_ordner": "Cartella:"
 }

@@ -1232,5 +1232,6 @@
   "k.pfad_abgelegt": "Classé dans :",
   "k.pfad_gehoert": "appartient à :",
   "k.pfad_wartet": "en attente de classement",
-  "k.pfad_titel": "Chemin du dossier : {p}"
+  "k.pfad_titel": "Chemin du dossier : {p}",
+  "k.pfad_ordner": "Dossier :"
 }

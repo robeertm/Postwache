@@ -9,6 +9,13 @@ along the way rather than every single step.
 
 ## [Unreleased]
 
+## [5.42.2] - 2026-12-23
+
+### Fixed
+- **The folder path in the mail LIST no longer squeezes sender and subject.** In mixed lists (New, Filed today, search across all folders) the path stands on its OWN line under the excerpt — desktop and phone — flush with the text edge; sender and subject keep their full width. A long path is shortened in the MIDDLE (first level and last folder always whole, the pieces between give way with „…“, the full path in the tooltip); only a very long last folder name wraps. Nothing is cut at the right edge any more.
+- **Single-folder list: the full path as a crumb line above the rows** (every level a link, labelled „Folder:“, tap targets 44 px on the phone) instead of the same path in every row.
+- **Open mail on the phone: the path box no longer sits directly on the letter text** (gap below it); its links are 44 px tall now. All five languages (new label `k.pfad_ordner`). Test bench `probe_pfad_liste.py` (WebKit and Chromium, 1440 and 390, light and dark, photos): rows keep >= 95 % of their width, first and last level whole, crumb line, gap; counter-test with the path line removed is red.
+
 ## [5.42.1] - 2026-12-23
 
 - Maintenance release; no change visible to users.

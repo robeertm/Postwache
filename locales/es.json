@@ -1232,5 +1232,6 @@
   "k.pfad_abgelegt": "Guardado en:",
   "k.pfad_gehoert": "va en:",
   "k.pfad_wartet": "pendiente de archivar",
-  "k.pfad_titel": "Ruta de la carpeta: {p}"
+  "k.pfad_titel": "Ruta de la carpeta: {p}",
+  "k.pfad_ordner": "Carpeta:"
 }
