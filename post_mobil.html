@@ -451,7 +451,9 @@ body.wahlmodus .fuss{display:none}
 .reihe .txt{flex:1 1 auto;min-width:0}
 .reihe .txt b{display:block;font-weight:600;font-size:.92rem}
 .reihe .txt span{font-size:.79rem;color:var(--leise);display:block}
-.reihe .stell{flex:0 0 auto;width:9.5rem;max-width:48%}
+.reihe .stell{flex:0 0 auto;width:max-content;min-width:9.5rem;max-width:60%}
+/* narrow: the choice goes under its text instead of being cut (W23) */
+@media (max-width:520px){.reihe:has(.stell){flex-wrap:wrap}.reihe .stell{flex:1 1 100%;max-width:100%;width:auto}}
 .reihe .txt b.v_name{overflow-wrap:anywhere}
 .v_gut{color:var(--ok);font-weight:600}
 .knebel{flex:0 0 auto;position:relative;width:3.1rem;height:1.85rem;border-radius:999px;

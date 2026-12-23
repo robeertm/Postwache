@@ -541,7 +541,10 @@ body[data-blick="lese"] .raum[data-vorschau="aus"] .liste{display:none}
 .reihe .txt{flex:1 1 auto;min-width:0}
 .reihe .txt b{display:block;font-weight:600;font-size:.87rem}
 .reihe .txt span{font-size:.76rem;color:var(--leise)}
-.reihe .stell{flex:0 0 auto;width:11rem;max-width:45%}
+.reihe .txt span,.reihe .txt b,.klein,.hinweis{text-wrap:pretty}
+.reihe .stell{flex:0 0 auto;width:max-content;min-width:11rem;max-width:60%}
+/* narrow: the choice goes under its text instead of squeezing the words out of it (W23) */
+@media (max-width:520px){.reihe:has(.stell){flex-wrap:wrap}.reihe .stell{flex:1 1 100%;max-width:100%;width:auto}}
 .knebel{flex:0 0 auto;position:relative;width:46px;height:27px;border-radius:999px;
   border:1px solid var(--bedien);background:var(--bedien);cursor:pointer}
 .knebel::after{content:"";position:absolute;top:2px;left:2px;width:21px;height:21px;
