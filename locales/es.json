@@ -556,7 +556,6 @@
   "k.von_neben": "Se envía desde esta dirección en lugar de {h}.",
   "k.von_ungueltig": "«{a}» no es una dirección de remitente válida.",
   "k.wache_nicht_nachgezogen": "La carpeta se movió — la Postwache no pudo trasladar su memoria.",
-  "k.wache_ordner": "va en {o}",
   "k.wache_weiss_nicht": "El vigilante no conoce ninguna carpeta para este remitente.",
   "k.warn.ip": "solo una dirección IP",
   "k.warn.punycode": "dominio con caracteres especiales",
@@ -1229,5 +1228,9 @@
   "w.ziel.empfaenger_regel": "Tu regla para el correo enviado a {adresse}",
   "a.empfaenger_ungueltig": "Esa no es una dirección completa.",
   "k.ordner_anlegen_nicht": "El servidor no creó la carpeta.",
-  "a.nach.titel_an": "Correo a {adresse} clasificado después"
+  "a.nach.titel_an": "Correo a {adresse} clasificado después",
+  "k.pfad_abgelegt": "Guardado en:",
+  "k.pfad_gehoert": "va en:",
+  "k.pfad_wartet": "pendiente de archivar",
+  "k.pfad_titel": "Ruta de la carpeta: {p}"
 }

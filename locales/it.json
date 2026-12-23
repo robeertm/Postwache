@@ -556,7 +556,6 @@
   "k.von_neben": "Inviato da questo indirizzo invece di {h}.",
   "k.von_ungueltig": "«{a}» non è un indirizzo mittente valido.",
   "k.wache_nicht_nachgezogen": "La cartella è stata spostata — la Postwache non ha potuto aggiornare la sua memoria.",
-  "k.wache_ordner": "va in {o}",
   "k.wache_weiss_nicht": "Il guardiano non conosce alcuna cartella per questo mittente.",
   "k.warn.ip": "solo un indirizzo IP",
   "k.warn.punycode": "dominio con caratteri speciali",
@@ -1229,5 +1228,9 @@
   "w.ziel.empfaenger_regel": "La tua regola per la posta inviata a {adresse}",
   "a.empfaenger_ungueltig": "Non è un indirizzo completo.",
   "k.ordner_anlegen_nicht": "Il server non ha creato la cartella.",
-  "a.nach.titel_an": "Posta a {adresse} smistata in seguito"
+  "a.nach.titel_an": "Posta a {adresse} smistata in seguito",
+  "k.pfad_abgelegt": "Archiviata in:",
+  "k.pfad_gehoert": "va in:",
+  "k.pfad_wartet": "in attesa di archiviazione",
+  "k.pfad_titel": "Percorso della cartella: {p}"
 }

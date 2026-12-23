@@ -303,7 +303,7 @@ body.zieht .z,body.zieht .o{cursor:grabbing}
 .o.neu:hover{background:rgba(224,164,88,.15)}
 .o.neu.an{background:rgba(224,164,88,.22);border-color:var(--akzent)}
 .o.neu .nm{font-weight:600}
-.ort{display:inline-flex;align-items:center;gap:.22rem;max-width:9rem;
+.ort{display:inline-flex;align-items:center;gap:.22rem;max-width:16rem;
   padding:.04rem .38rem;border-radius:99px;font-size:.68rem;
   border:1px solid var(--rand);background:var(--karte2);color:var(--leise);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}
@@ -406,6 +406,16 @@ body[data-dichte="eng"] .z .aus{display:none}
 .lesetasten{display:flex;gap:.35rem;flex-wrap:wrap;padding:.5rem .9rem;
   border-bottom:1px solid var(--rand)}
 .lesetasten button{font-size:.8rem;padding:.35rem .6rem}
+.ordnerpfad{display:flex;flex-wrap:wrap;gap:.2rem .5rem;align-items:baseline;
+  margin:.45rem .9rem 0;padding:.45rem .7rem;border-radius:.6rem;
+  border:1px solid var(--rand2);background:var(--karte2);color:var(--text);
+  font-size:.95rem;line-height:1.4;overflow-wrap:anywhere}
+.ordnerpfad .op-k{font-weight:700}
+.ordnerpfad .op-s{color:var(--text);font-weight:600;text-decoration:underline;
+  text-decoration-color:var(--rand2);text-underline-offset:.2em}
+.ordnerpfad .op-t{color:var(--leise)}
+.ordnerpfad .op-g{color:var(--leise);font-size:.88rem}
+.ordnerpfad .op-g b{color:var(--text);font-weight:600}
 .bahn{display:flex;gap:.45rem;flex-wrap:wrap;padding:.45rem .9rem 0}
 .chip{display:inline-flex;align-items:center;gap:.35rem;padding:.16rem .6rem;
   border-radius:999px;font-size:.74rem;border:1px solid var(--rand);
@@ -1863,7 +1873,7 @@ function listeMalen(){
     /* In the „New" view the one thing every row has to answer is WHERE it is
        now — that is the whole point of gathering it. */
     const ort = (vieleOrdner() && m.ordner_kurz)
-      ? `<span class="ort" title="${esc(m.ordner_zeige || "")}${m.einsortiert
+      ? `<span class="ort" title="${esc(m.ordner ? ordnerPfadText(m.ordner) : (m.ordner_zeige || ""))}${m.einsortiert
               ? " · " + esc(txt("k.ein_um", {z:wann(m.einsortiert)})) : ""}"
               >${m.einsortiert ? "→ " : ""}📁 ${esc(ordnerKurz(m))}</span>` : "";
     const zeichen = [
@@ -1910,9 +1920,38 @@ function listeMalen(){
    it: of course it is to me. In the sent folder the recipient is the opposite,
    the only interesting name. */
 /* „INBOX" is the protocol's word — in this one place it gets the reader's. */
+/* 📁 The full folder path of a mail, from the root, in names a person reads:
+   the server's separator becomes „ › “, INBOX becomes the reader's word. */
+function ordnerPfadTeile(name){
+  const tr = (S.faehig && S.faehig.trenner) || ".";
+  const teile = String(name || "INBOX").split(tr);
+  return teile.map((t, i) => {
+    const pre = teile.slice(0, i + 1).join(tr);
+    const o = (S.ordner_liste || []).find(x => x.name === pre);
+    const zeige = (i === 0 && t.toUpperCase() === "INBOX") ? txt("k.posteingang")
+                : (o ? o.zeige : t);
+    return {name: pre, zeige, klick: !o || o.waehlbar !== false};
+  });
+}
+function ordnerPfadText(name){
+  return ordnerPfadTeile(name).map(t => t.zeige).join(" › ");
+}
+function ordnerPfadHtml(name){
+  return ordnerPfadTeile(name).map(t => t.klick
+    ? `<a href="#" class="op-s" onclick="ordnerWaehlen('${escJs(t.name)}');return false">${esc(t.zeige)}</a>`
+    : `<span class="op-s">${esc(t.zeige)}</span>`).join('<span class="op-t" aria-hidden="true"> › </span>');
+}
+function ordnerPfadZeile(ordner, soll){
+  const warte = String(ordner).toUpperCase() === "INBOX";
+  const gehoert = (soll && soll !== ordner)
+    ? `<span class="op-g">${esc(txt("k.pfad_gehoert"))} <b>${esc(ordnerPfadText(soll))}</b></span>` : "";
+  return `<div class="ordnerpfad" title="${esc(txt("k.pfad_titel", {p:ordnerPfadText(ordner)}))}">
+    <span class="op-k">📁 ${esc(txt("k.pfad_abgelegt"))}</span>
+    <span class="op-p">${ordnerPfadHtml(ordner)}</span>
+    ${warte ? `<span class="op-g">(${esc(txt("k.pfad_wartet"))})</span>` : ""}${gehoert}</div>`;
+}
 function ordnerKurz(m){
-  return (m.ordner || "").toUpperCase() === "INBOX" ? txt("k.posteingang")
-                                                    : (m.ordner_kurz || "");
+  return m.ordner ? ordnerPfadText(m.ordner) : (m.ordner_kurz || "");
 }
 function zweitzeile(m){
   if(m.weg) return "⚠︎ " + txt("k.ein_weg_kurz");   // filed there, no longer there
@@ -2667,13 +2706,15 @@ function leseKopfMalen(){
       <span>${esc(txt("k.bilder_blockiert", {n:m.fern_blockiert}))}</span>
       <button onclick="bilderLaden()">${esc(txt("k.bilder_laden"))}</button>
       <button class="blank" onclick="bilderImmer()">${esc(txt("k.bilder_immer"))}</button></div>`);
+  h.unshift(ordnerPfadZeile(offenOrdner(), (m.wache || {}).ordner));
   const c = [];
   const w = m.wache || {};
   if(w.klasse || w.ordner){
     const schub = (S.schubladen || {})[w.klasse] || {};
-    c.push(`<span class="chip info" title="${esc(w.grund || "")}">🛡️
-      ${w.klasse ? esc((schub.icon || "") + " " + (schub.name || w.klasse)) : ""}
-      ${w.zeige ? "· " + esc(txt("k.wache_ordner", {o:w.zeige})) : ""}</span>`);
+    /* The folder part lives in the path line above — said once, not twice. */
+    if(w.klasse)
+      c.push(`<span class="chip info" title="${esc(w.grund || "")}">🛡️
+        ${esc((schub.icon || "") + " " + (schub.name || w.klasse))}</span>`);
     if(w.ordner && w.ordner !== offenOrdner())
       c.push(`<span class="chip tat" onclick="wieWache(${m.uid},'${escJs(m.adresse)}')"
         >➜ ${esc(txt("k.wie_wache"))}</span>`);

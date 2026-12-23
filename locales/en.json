@@ -556,7 +556,6 @@
   "k.von_neben": "Sent from this address instead of {h}.",
   "k.von_ungueltig": "“{a}” is not a valid sender address.",
   "k.wache_nicht_nachgezogen": "The folder has moved — the Postwache could not carry its memory over.",
-  "k.wache_ordner": "belongs in {o}",
   "k.wache_weiss_nicht": "The watchman knows no folder for this sender.",
   "k.warn.ip": "just an IP address",
   "k.warn.punycode": "domain made of special characters",
@@ -1229,5 +1228,9 @@
   "w.ziel.empfaenger_regel": "Your rule for mail sent to {adresse}",
   "a.empfaenger_ungueltig": "That is not a complete address.",
   "k.ordner_anlegen_nicht": "The server did not create the folder.",
-  "a.nach.titel_an": "Mail to {adresse} filed afterwards"
+  "a.nach.titel_an": "Mail to {adresse} filed afterwards",
+  "k.pfad_abgelegt": "Filed in:",
+  "k.pfad_gehoert": "belongs in:",
+  "k.pfad_wartet": "waiting to be filed",
+  "k.pfad_titel": "Folder path: {p}"
 }

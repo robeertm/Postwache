@@ -556,7 +556,6 @@
   "k.von_neben": "Gesendet wird als diese Adresse statt {h}.",
   "k.von_ungueltig": "»{a}« ist keine gültige Absenderadresse.",
   "k.wache_nicht_nachgezogen": "Der Ordner ist umgezogen — die Postwache konnte ihr Gedächtnis nicht nachziehen.",
-  "k.wache_ordner": "gehört nach {o}",
   "k.wache_weiss_nicht": "Der Wächter kennt für diesen Absender keinen Ordner.",
   "k.warn.ip": "nur eine IP-Adresse",
   "k.warn.punycode": "Domain aus Sonderzeichen",
@@ -1229,5 +1228,9 @@
   "w.ziel.empfaenger_regel": "Deine Regel für Post an {adresse}",
   "a.empfaenger_ungueltig": "Das ist keine vollständige Adresse.",
   "k.ordner_anlegen_nicht": "Der Server hat den Ordner nicht angelegt.",
-  "a.nach.titel_an": "Post an {adresse} nachsortiert"
+  "a.nach.titel_an": "Post an {adresse} nachsortiert",
+  "k.pfad_abgelegt": "Abgelegt in:",
+  "k.pfad_gehoert": "gehört nach:",
+  "k.pfad_wartet": "wartet auf Ablage",
+  "k.pfad_titel": "Ordnerpfad: {p}"
 }
