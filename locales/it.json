@@ -1233,5 +1233,11 @@
   "k.pfad_gehoert": "va in:",
   "k.pfad_wartet": "in attesa di archiviazione",
   "k.pfad_titel": "Percorso della cartella: {p}",
-  "k.pfad_ordner": "Cartella:"
+  "k.pfad_ordner": "Cartella:",
+  "woche.einsortiert": "archiviate",
+  "woche.fristen": "scadenze e fatture rilevate",
+  "woche.geblieben": "importanti rimaste in arrivo",
+  "woche.gesehen": "mail viste",
+  "woche.hilfe": "Gli ultimi 7 giorni, da ciò che la guardia già registra: solo numeri. Tocca per andare all'elenco.",
+  "woche.titel": "Questa settimana"
 }

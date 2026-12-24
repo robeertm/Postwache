@@ -341,6 +341,13 @@ details summary{cursor:pointer;color:var(--leise);font-size:.86rem;padding:.2rem
   .hlgruppe{flex:1 1 100%}
   .hlgruppe select{flex:1 1 auto;min-width:0;max-width:100%}
 }
+.wochenraster{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem;margin-top:.7rem}
+.wochenraster button{display:flex;flex-direction:column;align-items:flex-start;gap:.15rem;
+  text-align:left;min-height:44px;padding:.6rem .75rem;background:var(--karte2);
+  border:1px solid var(--rand);border-radius:12px;color:inherit;font:inherit;cursor:pointer}
+.wochenraster b{font-size:1.32rem;font-variant-numeric:tabular-nums}
+.wochenraster span{font-size:.76rem;color:var(--leise);text-wrap:balance}
+@media (max-width:640px){.wochenraster{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .hinweis{border-left:3px solid var(--akzent);padding-left:.8rem;margin:.6rem 0;
   color:var(--leise);font-size:.86rem}
 </style>
@@ -383,6 +390,12 @@ details summary{cursor:pointer;color:var(--leise);font-size:.86rem;padding:.2rem
     <div class="leise klein" data-t="leer.text"></div>
     <div class="knopfreihe"><button class="haupt"
       onclick="zeigeAnsicht('einstellungen')" data-t="leer.knopf"></button></div>
+  </div>
+
+  <div class="karte" id="wochenkarte" hidden>
+    <h2 data-t="woche.titel"></h2>
+    <div class="leise klein" data-t="woche.hilfe"></div>
+    <div class="wochenraster" id="woche"></div>
   </div>
 
   <div class="karte" id="statistikkarte">
@@ -961,6 +974,24 @@ function bauVerteilung(){
       return `<span><i class="punkt" style="background:${FARBE[k]||"#888"}"></i>
         ${s.icon} ${esc(s.name)} <b class="zahl">${v}</b></span>`;
     }).join("") + "</div>";
+}
+
+/* ── This week: numbers only, each one jumps to its list ─────────────────── */
+function springe(id){
+  const el = document.getElementById(id);
+  if(!el) return;
+  const k = el.closest(".karte") || el;
+  k.scrollIntoView({behavior:"smooth", block:"start"});
+}
+function bauWoche(){
+  const w = L.woche || {};
+  const kachel = (n, text, ziel) =>
+    `<button type="button" onclick="springe('${ziel}')"><b class="zahl">${Number(n) || 0}</b>`
+    + `<span>${text}</span></button>`;
+  return kachel(w.gesehen, txt("woche.gesehen"), "mails")
+    + kachel(w.einsortiert, txt("woche.einsortiert"), "journal")
+    + kachel(w.fristen, txt("woche.fristen"), "mails")
+    + kachel(w.geblieben, txt("woche.geblieben"), "mails");
 }
 
 /* ── Mails ─────────────────────────────────────────────────────────────────── */
@@ -2625,6 +2656,8 @@ async function hole(){
     male("#steuerung", [L.scharf, L.telegram, L.notaus_datei, L.schalter,
                         L.bericht_stunde, L.wichtiges_bleibt], bauSteuerung);
     if(!tgTippt()) male("#tgkarte", [L.tg], bauTelegram);
+    $("#wochenkarte").hidden = !L.eingerichtet;
+    male("#woche", [L.woche], bauWoche);
     male("#verteilung", [L.heute, L.heute_gesamt], bauVerteilung);
     male("#mails", [L.mails, L.absender_regeln], bauMails);
     /* Before setup there is nothing to show — an empty card above the form you

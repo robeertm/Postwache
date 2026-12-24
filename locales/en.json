@@ -1233,5 +1233,11 @@
   "k.pfad_gehoert": "belongs in:",
   "k.pfad_wartet": "waiting to be filed",
   "k.pfad_titel": "Folder path: {p}",
-  "k.pfad_ordner": "Folder:"
+  "k.pfad_ordner": "Folder:",
+  "woche.einsortiert": "filed",
+  "woche.fristen": "deadlines and invoices found",
+  "woche.geblieben": "important mails left in the inbox",
+  "woche.gesehen": "mails seen",
+  "woche.hilfe": "The last 7 days, from what the watchman keeps anyway — numbers only. Tap to jump to the list.",
+  "woche.titel": "This week"
 }

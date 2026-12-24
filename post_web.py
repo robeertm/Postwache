@@ -33,7 +33,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOME = os.path.expanduser("~")
@@ -311,6 +311,35 @@ def seite_mit_sprache(html: str) -> str:
     return html.replace('<html lang="de"', '<html lang="%s"' % code, 1)
 
 
+def woche_rechnen(koepfe, journal, jetzt=None) -> dict:
+    """„This week“ — four numbers from what the watchman already keeps.
+
+    No mailbox query: `koepfe.json` (what was seen) and `journal.jsonl` (what was
+    filed). Numbers only — no sender, no subject, no text ever leaves here.
+    `frist` is the drawer for deadlines AND invoices. „Stayed in the inbox“ means
+    the watchman left an important mail (alarm drawer, not moved) where it is —
+    it says nothing about whether it was read since, because nobody asked the
+    server."""
+    jetzt = jetzt or datetime.now()
+    ab = (jetzt - timedelta(days=7)).isoformat(timespec="seconds")
+    alarm = set(W.ALARM) if W is not None else {"sicherheit", "frist", "amt", "mensch", "stoerung"}
+    gesehen = fristen = geblieben = 0
+    for e in koepfe:
+        if not isinstance(e, dict) or str(e.get("gesehen") or "") < ab:
+            continue
+        gesehen += 1
+        k = e.get("klasse")
+        if k == "frist":
+            fristen += 1
+        if k in alarm and not e.get("verschoben_nach"):
+            geblieben += 1
+    sortiert = sum(1 for j in journal
+                   if isinstance(j, dict) and not j.get("zurueck")
+                   and j.get("nach") and str(j.get("zeit") or "") >= ab)
+    return {"gesehen": gesehen, "einsortiert": sortiert, "fristen": fristen,
+            "geblieben": geblieben}
+
+
 def lage():
     gewaehlt = aktives_pf()
     pf_waehlen(gewaehlt)
@@ -381,6 +410,7 @@ def lage():
                            "alarm": k in ALARM, "laerm": k in LAERM,
                            "verschiebbar": k in LAERM}
                        for k, v in (W.schubladen_namen() if W else SCHUBLADEN).items()},
+        "woche": woche_rechnen(koepfe, jsonl("journal.jsonl", 3000)),
         "heute": tag,
         "heute_gesamt": sum(int(v) for v in tag.values()),
         "wuerde_aussortieren": wuerde,

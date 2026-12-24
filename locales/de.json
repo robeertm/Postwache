@@ -1233,5 +1233,11 @@
   "k.pfad_gehoert": "gehört nach:",
   "k.pfad_wartet": "wartet auf Ablage",
   "k.pfad_titel": "Ordnerpfad: {p}",
-  "k.pfad_ordner": "Ordner:"
+  "k.pfad_ordner": "Ordner:",
+  "woche.einsortiert": "einsortiert",
+  "woche.fristen": "Fristen und Rechnungen erkannt",
+  "woche.geblieben": "Wichtiges im Eingang geblieben",
+  "woche.gesehen": "Mails gesehen",
+  "woche.hilfe": "Die letzten 7 Tage, aus dem, was die Wache ohnehin festhält — nur Zahlen. Tippen springt zur Liste.",
+  "woche.titel": "Diese Woche"
 }

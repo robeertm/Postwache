@@ -1233,5 +1233,11 @@
   "k.pfad_gehoert": "appartient à :",
   "k.pfad_wartet": "en attente de classement",
   "k.pfad_titel": "Chemin du dossier : {p}",
-  "k.pfad_ordner": "Dossier :"
+  "k.pfad_ordner": "Dossier :",
+  "woche.einsortiert": "classés",
+  "woche.fristen": "échéances et factures repérées",
+  "woche.geblieben": "mails importants restés dans la boîte",
+  "woche.gesehen": "mails vus",
+  "woche.hilfe": "Les 7 derniers jours, d'après ce que la veille retient déjà : uniquement des chiffres. Touchez pour aller à la liste.",
+  "woche.titel": "Cette semaine"
 }

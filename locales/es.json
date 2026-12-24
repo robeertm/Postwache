@@ -1233,5 +1233,11 @@
   "k.pfad_gehoert": "va en:",
   "k.pfad_wartet": "pendiente de archivar",
   "k.pfad_titel": "Ruta de la carpeta: {p}",
-  "k.pfad_ordner": "Carpeta:"
+  "k.pfad_ordner": "Carpeta:",
+  "woche.einsortiert": "archivados",
+  "woche.fristen": "plazos y facturas detectados",
+  "woche.geblieben": "importantes que siguen en la bandeja",
+  "woche.gesehen": "correos vistos",
+  "woche.hilfe": "Los últimos 7 días, a partir de lo que la guardia ya anota: solo cifras. Toca para ir a la lista.",
+  "woche.titel": "Esta semana"
 }
