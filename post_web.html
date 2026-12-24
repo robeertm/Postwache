@@ -296,6 +296,7 @@ label{display:block;font-size:.8rem;color:var(--leise);margin:.6rem 0 .25rem}
 .mail .betreff,.mail .grund,.mail .von,.karte .leise,.karte li{text-wrap:pretty}
 .karte li,.karte .leise.klein{max-width:68ch}
 .leise,.klein,.hinweis,.reihe .txt span,.reihe .txt b{text-wrap:pretty}
+.kihilfe{text-wrap:balance}
 .reitertaste{text-wrap:balance}
 #dok_art{min-width:12rem}
 .warn{color:var(--kritisch);font-size:.78rem;margin-top:.2rem}
@@ -2491,7 +2492,7 @@ function bauKI(){
     `<div class="leise klein" style="margin-top:.5rem">${k.bereit
       ? "✓ " + txt("ki.bereit") : "⚠ " + esc(k.grund || txt("ki.unvollstaendig"))}</div>`;
   return `
-    <div class="leise klein">${txt("ki.hilfe")}</div>
+    <div class="leise klein kihilfe">${txt("ki.hilfe")}</div>
     <div class="feldpaar" style="margin-top:.7rem">
       <div style="flex:1 1 14rem"><label for="ki_anbieter">${txt("ki.anbieter")}</label>
         <select id="ki_anbieter" onchange="kiAnbieterWechsel()">${wahl}</select></div>
