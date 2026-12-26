@@ -167,7 +167,7 @@ button.haupt{background:var(--akzent-fuell);border-color:var(--akzent-fuell);
 button.blank{background:transparent;border-color:transparent;min-width:2.75rem;
   padding:.5rem}
 button:disabled{opacity:.45}
-.leise{color:var(--leise)} .klein{font-size:.84rem} .kleiner{font-size:.75rem}
+.leise{color:var(--leise)} .klein{font-size:.84rem} .leise.klein,.klein.leise{text-wrap:balance} .kleiner{font-size:.75rem}
 .zahl{font-variant-numeric:tabular-nums}
 
 /* ── One thing at a time ─────────────────────────────────────────── */
@@ -184,8 +184,8 @@ body[data-blick="schreiben"] #b_schreiben{display:flex}
 .kopf{flex:0 0 auto;height:var(--kopf);display:flex;align-items:center;gap:.4rem;
   padding:0 .8rem 0 .35rem;border-bottom:1px solid var(--rand);
   background:var(--schleier);backdrop-filter:blur(12px)}
-.kopf h1{flex:1 1 auto;font-size:1.05rem;min-width:0;overflow:hidden;
-  text-overflow:ellipsis;white-space:nowrap}
+.kopf h1{flex:1 1 auto;font-size:1.05rem;min-width:0;overflow:hidden;line-height:1.15;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
 .kopf .u{font-size:.7rem;font-weight:700;color:var(--akzent-tief);
   background:var(--akzent-fuell);border-radius:99px;padding:.06rem .42rem}
 .rumpf{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
@@ -494,13 +494,13 @@ body.wahlmodus .fuss{display:none}
   border-color:var(--akzent-fuell)}
 .knebel[aria-checked="true"]::after{transform:translateX(1.22rem);
   background:var(--akzent-tief)}
-html[data-hell] .knebel[aria-checked="true"]{background:var(--akzent)}
-html[data-hell] .knebel[aria-checked="true"]::after{background:var(--daumen)}
+html[data-hell] .knebel[aria-checked="true"]{background-color:var(--akzent)}  /* not the shorthand: it resets background-clip and blows the pill up to 64x44 */
+html[data-hell] .knebel[aria-checked="true"]::after{background-color:var(--daumen)}
 /* 5.33.1 — same look, 44 px box: the hit area is a transparent border, the
    thin outline is drawn inside it. The slider gets a tall touch row. */
 .knebel{width:calc(3.1rem + 14px);height:calc(1.85rem + 14px);border:7px solid transparent;
   background-clip:padding-box;box-shadow:inset 0 0 0 1px var(--bedien)}
-.knebel[aria-checked="true"]{border-color:transparent;box-shadow:none}
+.knebel[aria-checked="true"]{border-color:transparent;box-shadow:none;background-clip:padding-box}  /* the on-rule above sets the shorthand: without this the pill fills the whole 64x44 hit box */
 input[type=range]{min-height:2.75rem}
 label{display:block;font-size:.78rem;color:var(--leise);margin:0 0 .25rem}
 .feld{margin-bottom:.6rem}

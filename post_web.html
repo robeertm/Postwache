@@ -298,7 +298,9 @@ label{display:block;font-size:.8rem;color:var(--leise);margin:.6rem 0 .25rem}
 .leise,.klein,.hinweis,.reihe .txt span,.reihe .txt b{text-wrap:pretty}
 .kihilfe{text-wrap:balance}
 .reitertaste{text-wrap:balance}
-#dok_art{min-width:12rem}
+@media (max-width:430px){.reitertaste{padding-left:.5rem;padding-right:.5rem;font-size:.9rem}}
+.hinweis,.karte .leise,.karte .leise.klein,.reihe .txt span{text-wrap:balance}
+#dok_art{min-width:15rem;max-width:100%}
 .warn{color:var(--kritisch);font-size:.78rem;margin-top:.2rem}
 .wuerde{color:var(--akzent);font-size:.76rem;margin-top:.2rem}
 
