@@ -1452,6 +1452,10 @@ def _abfragen(db, begriffe, sieb: str, erlaubt: set, oder: bool = False) -> list
            "FROM mails m ")
     werte = []
     bedingungen = ["+m.weg=0"]
+    sieb, tage = _kl().sieb_teilen(sieb)
+    if tage:
+        bedingungen.append("m.datum >= ?")
+        werte.append(time.time() - tage * 86400)
     if lang:
         sql += "JOIN fts ON fts.rowid=m.id "
         bedingungen.append("fts MATCH ?")

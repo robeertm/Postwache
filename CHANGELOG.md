@@ -9,6 +9,10 @@ along the way rather than every single step.
 
 ## [Unreleased]
 
+## [5.44.0] - 2026-12-26
+
+- Phone search: chips for the last 7 days, 30 days or year and for mails with an attachment; the search is kept in the address, and back from a mail returns to the hits.
+
 ## [5.43.2] - 2026-12-26
 
 - Maintenance release; no change visible to users.

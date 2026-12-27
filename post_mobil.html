@@ -656,7 +656,7 @@ label{display:block;font-size:.78rem;color:var(--leise);margin:0 0 .25rem}
 <!-- ── One mail ─────────────────────────────────────────────────────────── -->
 <div class="blatt" id="b_mail">
   <div class="kopf">
-    <button class="blank" onclick="blick('liste')" data-t-titel="k.zurueck">‹</button>
+    <button class="blank" onclick="zurueckVonMail()" data-t-titel="k.zurueck">‹</button>
     <h1 id="mailkopf"></h1>
     <button class="blank" onclick="mailNachbar(-1)" data-t-titel="k.t_rauf">⌃</button>
     <button class="blank" onclick="mailNachbar(1)" data-t-titel="k.t_runter">⌄</button>
@@ -704,6 +704,7 @@ label{display:block;font-size:.78rem;color:var(--leise);margin:0 0 .25rem}
     <button class="blank" onclick="sucheLos()">🔍</button>
   </div>
   <div class="suchchips" id="suchchips"></div>
+  <div class="suchchips" id="suchfilter"></div>
   <div class="rumpf" id="suchtreffer"></div>
 </div>
 
@@ -869,6 +870,9 @@ function escJs(s){ return String(s).replace(/\\/g,"\\\\").replace(/'/g,"\\'"); }
 const S = {
   pf:"", ordner:"INBOX", seite:1, sieb:"", suche:"", feld:"alle", pro:50,
   ueberall:true,           // a search asks EVERY folder unless told otherwise
+  such_tage:0,             // search period in days (0 = any time, 7, 30, 365)
+  such_anhang:false,       // search chip „with attachment"
+  rueck_suche:false,       // the open mail was reached from the hits: back returns there
   mit_korb:false,          // ... and only with the chip also trash + spam
   rest:false,              // this search already asks the server for the unindexed rest
   index:null,              // the `index` object of the last search answer
@@ -1048,6 +1052,7 @@ async function allesLaden(){
     ordnerMalen();
     fussMalen();
     await ladeListe(true);
+    await suchUrlWiederherstellen();
   }catch(e){
     if(String(e.message) !== "gesperrt") melde(txt("k.keine_verbindung"), false);
   }finally{ S.laeuft = false; }
@@ -1445,7 +1450,7 @@ function vorab(name){
    and „select all" send the same, or „all" means something other than what is
    on screen. With a search on, that includes the search and where it looks. */
 function listeAnfrage(mehr){
-  return Object.assign({ordner:S.ordner, seite:1, sieb:S.sieb, suche:S.suche || "",
+  return Object.assign({ordner:S.ordner, seite:1, sieb:listeSieb(), suche:S.suche || "",
     feld:S.suche ? S.feld : "alle", pro_seite:S.pro,
     ueberall:trefferUeberall()}, suchZusatz(), mehr || {});
 }
@@ -1456,6 +1461,14 @@ function suchZusatz(){
   return {mit_korb:!!(S.ueberall && S.mit_korb), rest:!!S.rest};
 }
 function trefferUeberall(){ return !S.neu && !!S.suche && S.ueberall; }
+/* 🔑 PW31: the filter value the list sends. While a search is on, its chips
+   (with attachment, period) join the filter — the period travels inside the
+   value (`anhang@30`), so every cache key and „same answer" check sees it. */
+function listeSieb(){
+  if(S.neu || !S.suche) return S.sieb;
+  const f = S.such_anhang ? "anhang" : S.sieb;
+  return S.such_tage ? f + "@" + S.such_tage : f;
+}
 async function mehrLaden(){
   if(S.seite >= S.seiten) return;
   S.seite += 1;
@@ -1479,7 +1492,7 @@ function haftungBlick(){
   /* 🔴 WHICH LIST it was pinned in. Without this the row would be pushed into
      a SEARCH RESULT it does not match, or into another folder — a held row in
      the wrong list is worse than a lost one. */
-  return [S.neu ? (S.neu_art || "neu") : "", trefferUeberall() ? "*" : S.ordner || "", S.sieb || "",
+  return [S.neu ? (S.neu_art || "neu") : "", trefferUeberall() ? "*" : S.ordner || "", listeSieb() || "",
           S.suche || ""].join("\u0000");
 }
 function haftungMerken(){
@@ -2050,6 +2063,7 @@ async function mailOeffnen(uid, ordner){
   vlMarkenLoeschen();
   S.uid = uid;
   haftungMerken();
+  if(S.blick !== "mail") S.rueck_suche = S.blick === "suche";   // next/previous keeps it
   blick("mail");
   $("#mailkopf").textContent = "";
   $("#mailrumpf").innerHTML = `<div class="leerraum"><span class="laedt"></span></div>`;
@@ -2657,6 +2671,68 @@ function suchchipsMalen(){
     + felder.map(([v, k]) =>
     `<button class="${S.feld === v ? "an" : ""}" onclick="S.feld='${v}';suchchipsMalen();
       if($('#suche').value)sucheLos()">${esc(txt(k))}</button>`).join("");
+  /* PW31: a second row — period and „with attachment". Tapping the chip that
+     is on turns it off again, so there is no „any time" chip to take room. */
+  $("#suchfilter").innerHTML = [[7, "k.such_zeit_7"], [30, "k.such_zeit_30"],
+      [365, "k.such_zeit_365"]].map(([n, k]) =>
+    `<button class="${S.such_tage === n ? "an" : ""}" data-zeit="${n}"
+      onclick="suchFilter('tage',${n})">${esc(txt(k))}</button>`).join("")
+    + '<span class="trenner" aria-hidden="true"></span>'
+    + `<button class="${S.such_anhang ? "an" : ""}" data-anhang="1"
+      onclick="suchFilter('anhang')">📎 ${esc(txt("k.such_anhang"))}</button>`;
+}
+function suchFilter(was, n){
+  if(was === "anhang") S.such_anhang = !S.such_anhang;
+  else S.such_tage = S.such_tage === n ? 0 : n;
+  suchchipsMalen();
+  if($("#suche").value.trim()) sucheLos(); else suchUrlSchreiben();
+}
+/* 🔑 PW31: the search lives in the address (`q`, `sf`, `so`, `sz`, `sa`), so a
+   reload or a return into the tab finds it again. replaceState only: the
+   back-button design above keeps its single pushed state. */
+function suchUrlSchreiben(){
+  try{
+    const u = new URL(location.href), p = u.searchParams;
+    ["q", "sf", "so", "sz", "sa"].forEach(k => p.delete(k));
+    if(S.suche){
+      p.set("q", S.suche);
+      if(S.feld !== "alle") p.set("sf", S.feld);
+      if(!S.ueberall) p.set("so", "hier"); else if(S.mit_korb) p.set("so", "korb");
+      if(S.such_tage) p.set("sz", S.such_tage);
+      if(S.such_anhang) p.set("sa", "1");
+    }
+    history.replaceState(history.state, "", u.pathname + (p.toString() ? "?" + p : "") + u.hash);
+  }catch(e){ /* an address that cannot be rewritten is no reason to stop */ }
+}
+let SUCH_URL_GELESEN = false;
+async function suchUrlWiederherstellen(){
+  if(SUCH_URL_GELESEN) return;
+  SUCH_URL_GELESEN = true;
+  let p;
+  try{ p = new URLSearchParams(location.search); }catch(e){ return; }
+  const q = (p.get("q") || "").trim().slice(0, 200);
+  if(!q) return;
+  const f = p.get("sf"), o = p.get("so"), z = parseInt(p.get("sz") || "0", 10);
+  S.feld = ["alle", "von", "betreff", "an", "text"].includes(f) ? f : "alle";
+  S.ueberall = o !== "hier";
+  S.mit_korb = o === "korb";
+  S.such_tage = [7, 30, 365].includes(z) ? z : 0;
+  S.such_anhang = p.get("sa") === "1";
+  $("#suche").value = q;
+  suchchipsMalen();
+  blick("suche");
+  await sucheLos();
+}
+function zurueckVonMail(){
+  const zurSuche = S.rueck_suche && !!S.suche;
+  blick(zurSuche ? "suche" : "liste");
+  if(zurSuche){
+    suchtrefferMalen();
+    /* The hardware back button has already put the browser on its first history
+       entry (an address without the search): write it again, before the handler
+       pushes its state — else a reload loses the search. */
+    suchUrlSchreiben();
+  }
 }
 /* Ends a search without loading anything — the caller decides what comes next. */
 function sucheEnde(){
@@ -2664,6 +2740,7 @@ function sucheEnde(){
   S.suche = ""; S.aus_neu = false; S.rest = false; S.index = null; S.such_schluessel = "";
   const f = $("#suche"); if(f) f.value = "";
   const t = $("#suchtreffer"); if(t) t.innerHTML = "";
+  suchUrlSchreiben();
 }
 /* Live search: typing asks after a short pause, from two characters on. Enter
    asks at once; an emptied field ends the search. */
@@ -2710,13 +2787,14 @@ function suchtrefferMalen(){
 async function sucheLos(){
   clearTimeout(SUCHUHR);
   S.suche = $("#suche").value.trim();
-  const such = [S.suche, S.feld, S.ueberall, S.mit_korb].join("\u0000");
+  const such = [S.suche, S.feld, S.ueberall, S.mit_korb, S.such_tage, S.such_anhang].join("\u0000");
   if(such !== S.such_schluessel){ S.rest = false; S.index = null; S.such_schluessel = such; }
   if(!S.suche){
     if(S.aus_neu) return neuWaehlen();
     return;
   }
   if(S.neu){ S.neu = false; S.aus_neu = true; }
+  suchUrlSchreiben();
   wahlAus();
   S.seite = 1; S.uid = 0; S.offen = null;
   ordnerMalen();
@@ -3082,7 +3160,7 @@ window.addEventListener("popstate", () => {
      that nothing on the next screen explains. */
   if(S.wahl){ wahlAus(); history.pushState({}, ""); return; }
   if(S.blick === "liste") return;
-  blick("liste");
+  if(S.blick === "mail") zurueckVonMail(); else blick("liste");
   history.pushState({}, "");
 });
 history.pushState({}, "");

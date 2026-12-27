@@ -1335,6 +1335,10 @@ class Briefkasten(W.Postfach if W is not None else object):
         by the folder list and by the search across all folders alike. Two
         copies of this would be two answers to „what does the filter mean"."""
         kriterien = []
+        sieb, tage = sieb_teilen(sieb)
+        if tage:
+            kriterien.append(("SINCE " + (datetime.now() - timedelta(days=tage))
+                              .strftime("%d-%b-%Y")).encode())
         if sieb == "ungelesen":
             kriterien.append(b"UNSEEN")
         elif sieb == "markiert":
@@ -4106,6 +4110,22 @@ def lage(pf_id: str) -> dict:
                    for r in ("posteingang", "gesendet", "entwuerfe", "papierkorb",
                              "spam", "archiv")},
     }
+
+
+SUCH_TAGE = (7, 30, 365)      # the periods a search may be limited to
+
+
+def sieb_teilen(sieb: str) -> tuple:
+    """(filter, days) from a filter value. 🔑 6 PW31: a search period travels
+    INSIDE the filter value (`anhang@30`, `@7`): every cache key, every
+    „same answer" check and every route already carries the filter, so the
+    period can never be forgotten on one of them. Unknown days = no limit."""
+    teil, _, tage = str(sieb or "").partition("@")
+    try:
+        n = int(tage) if tage else 0
+    except ValueError:
+        n = 0
+    return teil, (n if n in SUCH_TAGE else 0)
 
 
 def liste(d: dict) -> dict:
