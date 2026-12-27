@@ -1243,5 +1243,10 @@
   "woche.geblieben": "importantes que siguen en la bandeja",
   "woche.gesehen": "correos vistos",
   "woche.hilfe": "Los últimos 7 días, a partir de lo que la guardia ya anota: solo cifras. Toca para ir a la lista.",
-  "woche.titel": "Esta semana"
+  "woche.titel": "Esta semana",
+  "k.av_zu": "Cerrar",
+  "k.av_zurueck": "Adjunto anterior",
+  "k.av_weiter": "Adjunto siguiente",
+  "k.av_laden": "Descargar",
+  "k.av_teilen": "Compartir"
 }

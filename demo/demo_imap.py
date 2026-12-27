@@ -110,9 +110,108 @@ def _baue_mail(uid: int, adresse: str, name: str, betreff: str, wann: datetime,
         'Content-Type: application/pdf; name="%s.pdf"' % re.sub(r"\W+", "_", betreff)[:40],
         'Content-Disposition: attachment; filename="%s.pdf"' % re.sub(r"\W+", "_", betreff)[:40],
         "", anhang,
-        "--" + grenze + "--", "",
     ]
+    if uid % 3 == 0:        # WA32: some mails carry a picture too (preview paging)
+        teile += [
+            "--" + grenze,
+            'Content-Type: image/jpeg; name="foto_%d.jpg"' % uid,
+            "Content-Transfer-Encoding: base64",
+            'Content-Disposition: attachment; filename="foto_%d.jpg"' % uid,
+            "", _demo_jpg_b64(),
+        ]
+    teile += ["--" + grenze + "--", ""]
     return _crlf("\n".join(kopf) + "\n\n" + "\n".join(teile))
+
+
+# An invented picture (a colour gradient, 480x320), base64 — no imaging library needed.
+_DEMO_JPG = (
+    "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABcQERQRDhcUEhQaGBcbIjklIh8fIkYyNSk5UkhX"
+    "VVFIUE5bZoNvW2F8Yk5QcptzfIeLkpSSWG2grJ+OqoOPko3/2wBDARgaGiIeIkMlJUONXlBe"
+    "jY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY3/wAAR"
+    "CAFAAeADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAA"
+    "AgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkK"
+    "FhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWG"
+    "h4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl"
+    "5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREA"
+    "AgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYk"
+    "NOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOE"
+    "hYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk"
+    "5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDmaWlxRXtGQlLS0UihKWjFLQMSlopaRQlF"
+    "LS0DEopaWkUJRS4ooGFFLijFAwopaMUihKWlxRigYlLS0UihKWjFLQMSilpaRQlFLS4oGJRS"
+    "0tIYlFLRQUFFLRSGJS0tGKChKWloxSGJS0uKKBiUtGKXFIoSilxS0DEopcUuKRQlFLRQMKKX"
+    "FFIoKKWigYlLS4opDEpaWjFBQlLRS0DEopcUtIoxsUYpcUuK7D5QSjFLS4oGJijFLilpFCUU"
+    "uKKBhiilxRQMTFLS0UihKXFLRQMSlxS0UihKXFFLQMTFFLS4pDExRilpaChMUYpcUYpDDFFL"
+    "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"
+)
+
+
+def _demo_jpg_b64() -> str:
+    return "\n".join(_DEMO_JPG[i:i + 76] for i in range(0, len(_DEMO_JPG), 76))
 
 
 class Nachricht:
@@ -197,7 +296,7 @@ def _teil(roh: bytes, was: str) -> bytes:
             if nimm:
                 raus.append(zeile)
         return b"\r\n".join(raus) + b"\r\n\r\n"
-    if was in ("1", "2"):
+    if was.isdigit() and 1 <= int(was) <= 9:
         grenze = re.search(rb'boundary="([^"]+)"', kopf)
         if not grenze:
             return rumpf if was == "1" else b""
@@ -218,17 +317,22 @@ def _bauplan(roh: bytes) -> str:
     if not grenze:
         return ('("TEXT" "PLAIN" ("CHARSET" "utf-8") NIL NIL "8BIT" %d %d NIL NIL NIL NIL)'
                 % (len(rumpf), rumpf.count(b"\n")))
-    text, pdf = _teil(roh, "1"), _teil(roh, "2")
-    name = re.search(rb'filename="([^"]+)"', rumpf)
-    name = name.group(1).decode("utf-8", "replace") if name else "anhang.pdf"
-    # The second part's own type (a PDF unless the mail says otherwise).
+    text = _teil(roh, "1")
+    namen = re.findall(rb'filename="([^"]+)"', rumpf)
     arten = re.findall(rb"(?im)^Content-Type:\s*([a-z]+)/([a-z0-9.+-]+)", rumpf)
-    haupt, unter = (arten[1] if len(arten) > 1 else (b"application", b"pdf"))
+    kodiert = re.findall(rb"(?im)^Content-Transfer-Encoding:\s*(\S+)", rumpf)
+    teile = ""
+    for i, name in enumerate(namen):
+        haupt, unter = arten[i + 1] if len(arten) > i + 1 else (b"application", b"pdf")
+        nutz = _teil(roh, str(i + 2))
+        kod = "BASE64" if (haupt == b"image" and kodiert) else "7BIT"
+        n = name.decode("utf-8", "replace")
+        teile += ('("%s" "%s" ("NAME" "%s") NIL NIL "%s" %d NIL '
+                  '("ATTACHMENT" ("FILENAME" "%s")) NIL NIL)'
+                  % (haupt.decode().upper(), unter.decode().upper(), n, kod, len(nutz), n))
     return ('(("TEXT" "PLAIN" ("CHARSET" "utf-8") NIL NIL "8BIT" %d %d NIL NIL NIL NIL)'
-            '("%s" "%s" ("NAME" "%s") NIL NIL "7BIT" %d NIL '
-            '("ATTACHMENT" ("FILENAME" "%s")) NIL NIL) "MIXED" ("BOUNDARY" "%s") NIL NIL NIL)'
-            % (len(text), text.count(b"\n"), haupt.decode().upper(), unter.decode().upper(),
-               name, len(pdf), name, grenze.group(1).decode("ascii", "replace")))
+            '%s "MIXED" ("BOUNDARY" "%s") NIL NIL NIL)'
+            % (len(text), text.count(b"\n"), teile, grenze.group(1).decode("ascii", "replace")))
 
 
 def _passt(n: "Nachricht", kriterien: list) -> bool:

@@ -2635,6 +2635,11 @@ GZIP_AB = 1400                      # bytes; below one packet packing gains noth
 GZIP_TYP = re.compile(r"^(text/|application/(json|javascript))", re.I)
 
 
+# WA32: types the attachment preview may deliver inline.
+ANSICHT_TYPEN = frozenset({"application/pdf", "image/png", "image/jpeg",
+                           "image/gif", "image/webp"})
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -3060,11 +3065,25 @@ class Handler(BaseHTTPRequestHandler):
                 # the sender of the mail write their own headers — so only what
                 # cannot be one gets through.
                 sicher = re.sub(r'[\r\n"\\]', "_", name)[:120]
+                # WA32: the preview (`ansicht=1`) shows only what a browser can
+                # show without running anything — PDF and plain raster images,
+                # decided by the file's own extension, never by what the mail
+                # claims. Everything else (SVG, HTML, ...) stays a download.
+                inline = hol("ansicht") == "1" and typ in ANSICHT_TYPEN
                 self.send_response(200)
                 self.send_header("Content-Type", typ)
                 self.send_header("Content-Length", str(len(roh)))
+                if inline:
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    if typ != "application/pdf":
+                        # An image has no business running anything; a PDF is
+                        # left to the browser's own viewer (a sandbox would
+                        # switch that viewer off).
+                        self.send_header("Content-Security-Policy",
+                                         "default-src 'none'; sandbox")
                 self.send_header("Content-Disposition",
-                                 'attachment; filename="%s"; filename*=UTF-8\'\'%s'
+                                 ('inline' if inline else 'attachment')
+                                 + '; filename="%s"; filename*=UTF-8\'\'%s'
                                  % (sicher.encode("ascii", "replace").decode(),
                                     urllib.parse.quote(sicher)))
                 self.send_header("Cache-Control", "no-store")

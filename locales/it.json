@@ -1243,5 +1243,10 @@
   "woche.geblieben": "importanti rimaste in arrivo",
   "woche.gesehen": "mail viste",
   "woche.hilfe": "Gli ultimi 7 giorni, da ciò che la guardia già registra: solo numeri. Tocca per andare all'elenco.",
-  "woche.titel": "Questa settimana"
+  "woche.titel": "Questa settimana",
+  "k.av_zu": "Chiudi",
+  "k.av_zurueck": "Allegato precedente",
+  "k.av_weiter": "Allegato successivo",
+  "k.av_laden": "Scarica",
+  "k.av_teilen": "Condividi"
 }

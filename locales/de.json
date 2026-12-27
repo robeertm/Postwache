@@ -1243,5 +1243,10 @@
   "woche.geblieben": "Wichtiges im Eingang geblieben",
   "woche.gesehen": "Mails gesehen",
   "woche.hilfe": "Die letzten 7 Tage, aus dem, was die Wache ohnehin festhält — nur Zahlen. Tippen springt zur Liste.",
-  "woche.titel": "Diese Woche"
+  "woche.titel": "Diese Woche",
+  "k.av_zu": "Schließen",
+  "k.av_zurueck": "Voriger Anhang",
+  "k.av_weiter": "Nächster Anhang",
+  "k.av_laden": "Herunterladen",
+  "k.av_teilen": "Teilen"
 }

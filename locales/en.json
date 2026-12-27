@@ -1243,5 +1243,10 @@
   "woche.geblieben": "important mails left in the inbox",
   "woche.gesehen": "mails seen",
   "woche.hilfe": "The last 7 days, from what the watchman keeps anyway — numbers only. Tap to jump to the list.",
-  "woche.titel": "This week"
+  "woche.titel": "This week",
+  "k.av_zu": "Close",
+  "k.av_zurueck": "Previous attachment",
+  "k.av_weiter": "Next attachment",
+  "k.av_laden": "Download",
+  "k.av_teilen": "Share"
 }

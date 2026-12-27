@@ -9,6 +9,11 @@ along the way rather than every single step.
 
 ## [Unreleased]
 
+## [5.45.0] - 2026-12-27
+
+### Added
+- **Attachment preview, phone and wide page.** Tapping a PDF or an image (PNG, JPG, GIF, WebP) attachment opens a full-screen preview instead of a download: images directly, PDFs in the browser's own viewer, no third-party service. Previous/next steps through the attachments of the same mail (arrow keys on the wide page), and **Download** and **Share** (where the browser can share files) stay in the bar. The route serves only these kinds inline (`ansicht=1`, decided by the file extension; images with a sandboxing policy); everything else stays a download. All five languages (`k.av_*`). Test bench `probe_anhang_ansicht.py`.
+
 ## [5.44.0] - 2026-12-26
 
 - Phone search: chips for the last 7 days, 30 days or year and for mails with an attachment; the search is kept in the address, and back from a mail returns to the hits.
