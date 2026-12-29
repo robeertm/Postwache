@@ -1230,6 +1230,7 @@
   "a.tg.test_text": "📬 Postwache now reports through {name}.",
   "a.unbekannte_aktion": "Unknown action.",
   "w.ziel.empfaenger_regel": "Your rule for mail sent to {adresse}",
+  "w.ziel.firma": "Company mail to {adresse} — always goes to the company folder",
   "a.empfaenger_ungueltig": "That is not a complete address.",
   "k.ordner_anlegen_nicht": "The server did not create the folder.",
   "a.nach.titel_an": "Mail to {adresse} filed afterwards",

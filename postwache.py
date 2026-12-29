@@ -875,6 +875,9 @@ def einstellungen() -> dict:
         # catch-all domain), address → folder.
         "empfaenger_regeln": (e.get("empfaenger_regeln")
                               if isinstance(e.get("empfaenger_regeln"), dict) else {}),
+        # 5.46.0: company addresses → folder path, filed there and always reported.
+        "firma_adressen": (e.get("firma_adressen")
+                           if isinstance(e.get("firma_adressen"), dict) else {}),
     }
 
 
@@ -3693,6 +3696,106 @@ def empfaenger_regel(einst: dict, msg) -> tuple:
     return "", ""
 
 
+# ── Company mail (5.46.0) ───────────────────────────────────────────────
+# Mail to the company addresses listed in the setting `firma_adressen`
+# (address → folder path such as „Firma/Kontakt“) is filed there and ALWAYS
+# reported — an enquiry from a customer must never end up under advertising, nor
+# be swallowed by a quiet class. The folders are created and subscribed when
+# missing. A recipient rule the owner set himself for the same address still wins.
+# Empty by default: nobody gets folders they did not ask for.
+
+
+def firma_adressen(einst: dict) -> dict:
+    """The valid entries of the setting: whole lower-case address → folder path
+    with „/“ as separator, no empty part, no „..“."""
+    raus = {}
+    roh = (einst or {}).get("firma_adressen")
+    for adr, pfad in (roh.items() if isinstance(roh, dict) else []):
+        a, pf_ = str(adr).strip().lower(), str(pfad).strip().strip("/")
+        teile = pf_.split("/")
+        if (re.fullmatch(r"[^@\s\"<>,;]+@[^@\s\"<>,;]+\.[^@\s\"<>,;]+", a)
+                and pf_ and all(t.strip() and t not in (".", "..") for t in teile)):
+            raus[a] = "/".join(t.strip() for t in teile)
+    return raus
+
+
+def firma_varianten(blatt: str) -> tuple:
+    """Spellings of the last folder name that count as the same folder: the name
+    itself and its plural („Bestellung“ / „Bestellungen“, „Kontakt“ / „Kontakte“)."""
+    b = blatt.lower()
+    return (b, b + "e", b + "en", b + "n", b + "s")
+
+
+def firma_ziele(vorhanden, trenner: str = ".", adressen: dict = None) -> dict:
+    """address -> folder as the server names it (or will name it).
+
+    An existing folder is used whatever its capitalisation or the plural spelling
+    (see `firma_varianten`); only what is missing gets the default name. Parents are
+    resolved part by part so „firma“ + „Kontakt“ never becomes a second tree."""
+    echt = {v.lower(): v for v in vorhanden}
+    raus = {}
+    for adr, pfad in (adressen or {}).items():
+        kopf, _, blatt = pfad.rpartition("/")
+        # parents part by part, so an existing „firma“ is reused
+        eltern = ""
+        for teil in (kopf.split("/") if kopf else []):
+            k = (eltern + trenner + teil) if eltern else teil
+            eltern = echt.get(k.lower(), k)
+        gefunden = ""
+        for var in firma_varianten(blatt):
+            k = ((eltern + trenner) if eltern else "") + var
+            k = k.lower()
+            if k in echt:
+                gefunden = echt[k]
+                break
+        raus[adr] = gefunden or (((eltern + trenner) if eltern else "") + blatt)
+    return raus
+
+
+def firma_regel(msg, ziele: dict) -> tuple:
+    """(folder as the server names it, address) when the mail was addressed or
+    delivered to one of the company addresses, else ("", "").
+
+    🔴 Exact whole address (see `empfaenger_adressen`), so neither a display name
+    nor `kontakt@beispielhaus.example.example` counts. Alphabetically first wins when
+    one mail went to both."""
+    if msg is None or not ziele:
+        return "", ""
+    da = empfaenger_adressen(msg)
+    for adr in sorted(ziele):
+        if adr in da:
+            return ziele[adr], adr
+    return "", ""
+
+
+def firma_ordner_sicherstellen(pf, adressen: dict) -> dict:
+    """Create and subscribe „Firma“ and the two sub-folders when missing. Returns
+    the address -> folder map. Never deletes or moves anything; existing folders
+    are subscribed, not doubled."""
+    vorhanden = pf.ordner_liste()
+    ziele = firma_ziele(vorhanden, pf.trenner, adressen)
+    echt = {v.lower() for v in vorhanden}
+    alle = set()
+    for z in ziele.values():            # every level, parents first
+        teile = z.split(pf.trenner)
+        for n in range(1, len(teile) + 1):
+            alle.add(pf.trenner.join(teile[:n]))
+    for voll in sorted(alle, key=lambda v: (v.count(pf.trenner), v)):
+        if voll.lower() in echt:
+            try:
+                pf.m.subscribe(pf._zitat(voll))
+            except Exception:
+                pass
+            continue
+        try:
+            import umbau as U
+            log("neuer Ordner: %s" % U.ordner_anlegen(pf, voll))
+            echt.add(voll.lower())
+        except Exception as e:
+            log("Firma-Ordner %s nicht anlegbar: %s" % (voll, str(e)[:140]))
+    return ziele
+
+
 # ═══ Judgement aid: a language model, when one is configured ════════════════
 # The watchman itself stays mute — it classifies by fixed rules and costs
 # nothing. A model is only asked about what it cannot decide itself: mails that
@@ -4621,6 +4724,14 @@ def lauf_fuer_postfach(zug: dict, einst: dict, tok: str, t0: float) -> dict:
     treffer, verschoben, unklar = [], 0, 0
     try:
         with Postfach(zug, schreiben) as pf:
+            firma_karte = {}
+            try:
+                if schreiben:
+                    firma_karte = firma_ordner_sicherstellen(pf, firma_adressen(einst))
+                else:
+                    firma_karte = firma_ziele(pf.ordner_liste(), pf.trenner, firma_adressen(einst))
+            except Exception as e:
+                log("Firma-Ordner: %s" % str(e)[:140])
             if kaltstart:
                 uids = pf.letzte_uids(KALTSTART_MAILS)
             else:
@@ -4693,6 +4804,15 @@ def lauf_fuer_postfach(zug: dict, einst: dict, tok: str, t0: float) -> dict:
                         eigen, txt("w.ziel.empfaenger_regel", adresse=an_adr), 100, True)
                 else:
                     eigen = absender_regel(einst, kopf["adresse"])
+                # 5.46.0: company mail beats every learned or sender-based
+                # target — but not a recipient rule he set himself.
+                firma_adr = ""
+                if not an_adr:
+                    f_ziel, firma_adr = firma_regel(msg, firma_karte)
+                    if f_ziel:
+                        eigen, an_adr = f_ziel, firma_adr
+                        ziel, warum, sicher, darf_stufe = (
+                            f_ziel, txt("w.ziel.firma", adresse=firma_adr), 100, True)
                 if eigen and not an_adr:
                     ziel, warum, sicher, darf_stufe = eigen, "Deine eigene Regel", 100, True
                 elif not eigen:
@@ -4704,6 +4824,8 @@ def lauf_fuer_postfach(zug: dict, einst: dict, tok: str, t0: float) -> dict:
                            "ziel_sicher": sicher, "ziel_darf": bool(darf_stufe),
                            "gesehen": datetime.now().isoformat(timespec="seconds"),
                            "verschoben_nach": ""}
+                if firma_adr:
+                    eintrag["firma"] = firma_adr
 
                 # ── What is attached? ─────────────────────────────
                 # 🔴 At THIS point, not further down: after the move the UID in
@@ -4763,7 +4885,8 @@ def lauf_fuer_postfach(zug: dict, einst: dict, tok: str, t0: float) -> dict:
                         log("Selbst einsortieren nicht moeglich: %s" % str(e)[:140])
 
                 # On request: leave important mail in the inbox anyway.
-                if darf and einst.get("wichtiges_bleibt") and klasse in ALARM:
+                if (darf and einst.get("wichtiges_bleibt") and klasse in ALARM
+                        and not firma_adr):
                     darf = False
                     eintrag["ziel_grund"] = (
                         "%s — bleibt liegen, weil du „Wichtiges bleibt im "
@@ -4777,7 +4900,7 @@ def lauf_fuer_postfach(zug: dict, einst: dict, tok: str, t0: float) -> dict:
                     #    "."), and an INBOX prefix would create a second tree.
                     #    `umbau` creates at the root and then checks that the
                     #    folder really appears under that name in LIST.
-                    if neuer_ordner and ziel not in pf.ordner_liste():
+                    if (neuer_ordner or firma_adr) and ziel not in pf.ordner_liste():
                         try:
                             import umbau as U
                             log("neuer Ordner: %s" % U.ordner_anlegen(pf, ziel))
@@ -4810,7 +4933,9 @@ def lauf_fuer_postfach(zug: dict, einst: dict, tok: str, t0: float) -> dict:
                 elif darf:
                     eintrag["wuerde_nach"] = ziel
 
-                if not kaltstart and klasse in ALARM:
+                if not kaltstart and firma_adr:
+                    treffer.append(eintrag)      # company mail is ALWAYS reported
+                elif not kaltstart and klasse in ALARM:
                     regel = einst["regeln"].get(klasse) or {}
                     if regel.get("melden", True):
                         treffer.append(eintrag)

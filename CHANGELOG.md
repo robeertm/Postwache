@@ -9,6 +9,11 @@ along the way rather than every single step.
 
 ## [Unreleased]
 
+## [5.46.0] - 2026-12-28
+
+### Added
+- **Company addresses (optional setting).** `firma_adressen` maps a whole mail address to a folder. Mail sent or delivered to such an address is filed there, takes precedence over learned and sender-based targets (a recipient rule of your own still wins) and is always reported. Missing folders are created and subscribed; existing ones are reused. Nothing is moved or deleted otherwise. Empty by default, so nothing changes unless you set it.
+
 ## [5.45.0] - 2026-12-27
 
 ### Added

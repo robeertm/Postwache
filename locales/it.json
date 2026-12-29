@@ -1230,6 +1230,7 @@
   "a.tg.test_text": "📬 Postwache ora avvisa tramite {name}.",
   "a.unbekannte_aktion": "Azione sconosciuta.",
   "w.ziel.empfaenger_regel": "La tua regola per la posta inviata a {adresse}",
+  "w.ziel.firma": "Posta aziendale a {adresse} — va sempre nella cartella azienda",
   "a.empfaenger_ungueltig": "Non è un indirizzo completo.",
   "k.ordner_anlegen_nicht": "Il server non ha creato la cartella.",
   "a.nach.titel_an": "Posta a {adresse} smistata in seguito",
