@@ -86,6 +86,10 @@ try:
 except Exception:
     LZ = None
 try:
+    import aufraeumen as AUF         # since 5.46.0: tidy up per sender, with undo
+except Exception:                                         # noqa: BLE001
+    AUF = None
+try:
     import vertraut as VT            # since 5.30.0: trusted devices skip the door
 except Exception:
     VT = None
@@ -2230,6 +2234,10 @@ KLIENT_AKTIONEN = {
     # The other direction: the reader filed by hand, and says „always here" —
     # one sender rule per address, through the same door as every other rule.
     "klient_immer_hierhin": lambda d, marke: _klient_immer_hierhin(d),
+    # 5.46.0: tidy up per sender — count, act (read / archive), take back.
+    "klient_absender": lambda d, marke: AUF.zaehlen(dict(d, pf=_pf(d))),
+    "klient_aufraeumen": lambda d, marke: AUF.ausfuehren(dict(d, pf=_pf(d))),
+    "klient_aufraeumen_zurueck": lambda d, marke: AUF.zurueck(dict(d, pf=_pf(d))),
 }
 
 
@@ -2237,7 +2245,8 @@ KLIENT_AKTIONEN = {
 # („New", „Filed") are stale.
 KLIENT_SCHREIBT = ("klient_flaggen", "klient_verschieben", "klient_loeschen",
                    "klient_ordner_neu", "klient_ordner_ziehen", "klient_ordner_loeschen",
-                   "klient_wie_wache", "klient_immer_hierhin")
+                   "klient_wie_wache", "klient_immer_hierhin",
+                   "klient_aufraeumen", "klient_aufraeumen_zurueck")
 
 
 def _pf(d: dict) -> str:
@@ -2320,6 +2329,27 @@ def _klient_aktion_eingabe(name: str, d: dict) -> str:
         return _kl_eingabe(d.get("pf"), d.get("ordner") or "INBOX",
                            uids if isinstance(uids, list) else [],
                            (d.get("ziel") or "") if name == "klient_verschieben" else None)
+    if name in ("klient_absender", "klient_aufraeumen"):
+        if not isinstance(d.get("adresse"), str):
+            return K_UNGUELTIG
+        return _kl_eingabe(d.get("pf"), d.get("ordner") or "INBOX")
+    if name == "klient_aufraeumen_zurueck":
+        r = d.get("rueck")
+        if not isinstance(r, dict):
+            return K_UNGUELTIG
+        for feld in ("ordner", "ziel"):
+            if feld in r and not isinstance(r[feld], str):
+                return K_UNGUELTIG
+        uids = r.get("uids")
+        if uids is not None and (not isinstance(uids, list)
+                                 or any(not _uid_ok(u) for u in uids)):
+            return K_UNGUELTIG
+        for feld in ("ordner", "ziel"):
+            if r.get(feld):
+                fehler = _kl_eingabe(d.get("pf"), r[feld])
+                if fehler:
+                    return fehler
+        return ""
     if name == "klient_auszuege":
         uids = d.get("uids")
         if uids is None:

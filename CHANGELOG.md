@@ -9,6 +9,11 @@ along the way rather than every single step.
 
 ## [Unreleased]
 
+## [5.47.0] - 2027-01-01
+
+### Added
+- **Tidy up per sender, phone and wide page.** From an open mail, **All from this sender …** shows how many mails that exact address has in the current folder and how many are unread, and offers **Show all**, **Mark all as read** and **Archive all**. **Undo** stays for ten seconds and takes back exactly what was done: the unread state is restored and archived mail moves back. Nothing is ever deleted; only the exact address counts, at most 2000 mails per action, and a missing archive folder is created as "Archive". All five languages (`k.auf_*`). Test bench `probe_aufraeumen.py`.
+
 ## [5.46.0] - 2026-12-28
 
 ### Added

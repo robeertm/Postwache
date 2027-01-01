@@ -563,6 +563,12 @@ label{display:block;font-size:.78rem;color:var(--leise);margin:0 0 .25rem}
 .angebot .aklein{font-size:.8rem;color:var(--leise);word-break:break-all}
 .angebot .knoepfe{display:flex;gap:.6rem;justify-content:flex-end}
 .angebot .knoepfe button{min-height:44px;padding:0 1rem}
+/* 5.46.0: tidy up per sender — the same card as the offer, the buttons may wrap */
+.angebot.auf .knoepfe{flex-wrap:wrap}
+.angebot.auf .knoepfe button{min-height:44px;flex:1 1 9rem}
+.angebot.auf #auf_titel{font-weight:600}
+.angebot.auf .aklein{word-break:normal;overflow-wrap:anywhere}
+@media (max-width:480px){.angebot.auf .knoepfe button{flex:1 1 100%}}
 .laedt{display:inline-block;width:1rem;height:1rem;border-radius:50%;
   border:2px solid var(--rand2);border-top-color:var(--akzent);
   animation:dreh .7s linear infinite;vertical-align:-.15rem}
@@ -795,6 +801,21 @@ label{display:block;font-size:.78rem;color:var(--leise);margin:0 0 .25rem}
     <button class="blank" onclick="angebotWeg()" id="angebot_nein"></button>
     <button class="haupt" onclick="angebotAnnehmen()" id="angebot_ja"></button>
   </div>
+</div>
+<div class="angebot auf" id="aufraeum" hidden role="dialog" aria-live="polite" aria-labelledby="auf_titel">
+  <div id="auf_titel"></div>
+  <div class="aklein" id="auf_zaehl"></div>
+  <div class="aklein" id="auf_hinweis"></div>
+  <div class="knoepfe">
+    <button class="blank" id="auf_ansehen" onclick="aufAnsehen()"></button>
+    <button class="blank" id="auf_gelesen" onclick="aufTun('gelesen')"></button>
+    <button class="blank" id="auf_archiv" onclick="aufTun('archiv')"></button>
+    <button class="blank" id="auf_zu" onclick="aufZu()"></button>
+  </div>
+</div>
+<div class="angebot auf" id="rueckband" hidden role="status" aria-live="polite">
+  <div id="rueck_text"></div>
+  <div class="knoepfe"><button class="haupt" id="rueck_knopf" onclick="rueckAusfuehren()"></button></div>
 </div>
 
 <script>
@@ -2220,6 +2241,7 @@ function mailMalen(){
   if(w.ordner && w.ordner !== offenOrdner())
     chips.push(`<span class="chip tat" onclick="wieWache(${m.uid},'${escJs(m.adresse)}')"
       >➜ ${esc(txt("k.wie_wache"))}</span>`);
+  chips.push(`<span class="chip tat" style="min-height:44px;display:inline-flex;align-items:center" onclick="aufOeffnen()">🧹 ${esc(txt("k.auf_menue"))}</span>`);
   if(m.abmelden)
     chips.push(`<a class="chip tat" href="${esc(m.abmelden)}" target="_blank"
       rel="noopener noreferrer">📰 ${esc(txt("k.abmelden_link"))}</a>`);
@@ -2669,6 +2691,80 @@ async function stapelLoeschen(uids){
   if(S.wahl) wahlAus();
   if(gut){ melde(letzte, true); await nachTat(uids, liste); }
 }
+/* ── 5.46.0: tidy up per sender ────────────────────────────────────────────
+   „All from this sender": look at them, mark them read, or archive them — and
+   take it back for ten seconds. Nothing is ever deleted here. The server does
+   the choosing (the exact address, newest first) and hands back what undo needs. */
+let AUF = null, AUFUHR = 0;
+async function aufOeffnen(){
+  const m = S.offen;
+  if(!m || !m.adresse) return;
+  AUF = {adresse:m.adresse, ordner:offenOrdner(), n:0, u:0};
+  const k = $("#aufraeum");
+  $("#auf_titel").textContent = txt("k.auf_titel");
+  $("#auf_zaehl").textContent = txt("k.auf_lade");
+  $("#auf_hinweis").textContent = txt("k.auf_hinweis");
+  $("#auf_ansehen").textContent = "🔍 " + txt("k.auf_anzeigen");
+  $("#auf_gelesen").textContent = "📖 " + txt("k.auf_gelesen_btn");
+  $("#auf_archiv").textContent = "📦 " + txt("k.auf_archiv_btn");
+  $("#auf_zu").textContent = txt("k.auf_zu");
+  ["auf_ansehen","auf_gelesen","auf_archiv"].forEach(i => $("#" + i).disabled = true);
+  k.hidden = false;
+  const r = await sende("klient_absender", {ordner:AUF.ordner, adresse:AUF.adresse});
+  if(!AUF || k.hidden) return;
+  if(!r.ok) { aufZu(); return melde(r.text || txt("k.ging_nicht"), false); }
+  AUF.n = r.gesamt; AUF.u = r.ungelesen;
+  $("#auf_zaehl").textContent = txt("k.auf_zaehl", {a:AUF.adresse, n:r.gesamt, u:r.ungelesen})
+    + (r.grenze ? " · " + txt("k.auf_grenze", {n:r.gesamt}) : "");
+  $("#auf_ansehen").disabled = !r.gesamt;
+  $("#auf_gelesen").disabled = !r.ungelesen;
+  $("#auf_archiv").disabled = !r.gesamt || (S.rollen && S.rollen.archiv === AUF.ordner);
+}
+function aufZu(){ $("#aufraeum").hidden = true; AUF = null; }
+function aufAnsehen(){
+  const a = AUF && AUF.adresse;
+  aufZu();
+  if(!a) return;
+  AUF_SUCHE(a);
+}
+async function aufTun(was){
+  const a = AUF;
+  if(!a) return;
+  aufZu();
+  melde(txt("k.auf_arbeit"), null, true);
+  const r = await sende("klient_aufraeumen", {ordner:a.ordner, adresse:a.adresse, was:was});
+  if(!r.ok) return melde(r.text || txt("k.ging_nicht"), false);
+  melde(r.text, true);
+  if(was === "archiv") AUF_OFFEN_WEG();
+  await allesLaden(false);
+  aufBand(r);
+}
+function aufBand(r){
+  const b = $("#rueckband");
+  $("#rueck_text").textContent = r.text;
+  $("#rueck_knopf").textContent = "↶ " + txt("k.auf_rueckgaengig");
+  $("#rueck_knopf").disabled = false;
+  b._rueck = r.rueck;
+  b.hidden = false;
+  clearTimeout(AUFUHR);
+  AUFUHR = setTimeout(rueckWeg, (r.sekunden || 10) * 1000);
+}
+function rueckWeg(){ clearTimeout(AUFUHR); $("#rueckband").hidden = true; $("#rueckband")._rueck = null; }
+async function rueckAusfuehren(){
+  const b = $("#rueckband"), rueck = b._rueck;
+  if(!rueck) return;
+  $("#rueck_knopf").disabled = true;
+  clearTimeout(AUFUHR);
+  const r = await sende("klient_aufraeumen_zurueck", {rueck:rueck});
+  rueckWeg();
+  melde(r.text || (r.ok ? "" : txt("k.ging_nicht")), r.ok);
+  await allesLaden(false);
+}
+function AUF_SUCHE(a){
+  S.feld = "von"; $("#suche").value = a; suchchipsMalen(); blick("suche");
+  sucheLos();
+}
+function AUF_OFFEN_WEG(){ S.offen = null; S.uid = 0; blick("liste"); }
 async function wieWache(uid, adresse){
   const r = await sende("klient_wie_wache", {ordner:ordnerVon(uid), uids:[uid],
                                              adresse:adresse});
